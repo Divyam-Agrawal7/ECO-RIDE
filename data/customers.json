@@ -1,0 +1,58 @@
+[
+  {
+    "customer_id": "CUS-101",
+    "full_name": "Aarav Sharma [DEMO]",
+    "phone": "9845011223",
+    "email": "aarav.sharma@example.com",
+    "created_at": "2026-09-02 09:30"
+  },
+  {
+    "customer_id": "CUS-102",
+    "full_name": "Diya Nair [DEMO]",
+    "phone": "9880122334",
+    "email": "diya.nair@example.com",
+    "created_at": "2026-09-10 11:15"
+  },
+  {
+    "customer_id": "CUS-103",
+    "full_name": "Rohan Kulkarni [DEMO]",
+    "phone": "9900233445",
+    "email": "rohan.k@example.com",
+    "created_at": "2026-09-18 14:20"
+  },
+  {
+    "customer_id": "CUS-104",
+    "full_name": "Sneha Reddy [DEMO]",
+    "phone": "9740344556",
+    "email": "sneha.reddy@example.com",
+    "created_at": "2026-10-01 10:05"
+  },
+  {
+    "customer_id": "CUS-105",
+    "full_name": "Vikram Rao [DEMO]",
+    "phone": "9632455667",
+    "email": "vikram.rao@example.com",
+    "created_at": "2026-10-12 16:40"
+  },
+  {
+    "customer_id": "CUS-106",
+    "full_name": "Meera Iyer [DEMO]",
+    "phone": "9535566778",
+    "email": "meera.iyer@example.com",
+    "created_at": "2026-11-03 08:50"
+  },
+  {
+    "customer_id": "CUS-107",
+    "full_name": "Kabir Verma [DEMO]",
+    "phone": "9448677889",
+    "email": "",
+    "created_at": "2026-11-19 13:10"
+  },
+  {
+    "customer_id": "CUS-108",
+    "full_name": "Ananya Joshi [DEMO]",
+    "phone": "9844788990",
+    "email": "ananya.joshi@example.com",
+    "created_at": "2026-12-02 12:00"
+  }
+]

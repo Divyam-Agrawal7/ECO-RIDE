@@ -1,0 +1,13 @@
+bike_id,model,category,price_per_hour,status
+BK-101,Ather 450X Gen 3,Electric Bike,140.00,Available
+BK-102,Hero Lectro C5X,Electric Bike,90.00,Rented
+BK-103,Honda Activa 6G,Gearless Scooter,110.00,Booked
+BK-104,TVS Ntorq 125,Gearless Scooter,120.00,Available
+BK-105,Trek Marlin 6,Mountain Bike,100.00,Available
+BK-106,Firefox Bad Attitude 8,Mountain Bike,85.00,Maintenance
+BK-107,Btwin Riverside 120,Hybrid,70.00,Available
+BK-108,Giant Escape 3,Hybrid,95.00,Available
+BK-109,Montra Trance Pro,City Commuter,60.00,Available
+BK-110,Hero Sprint Pro,City Commuter,55.00,Booked
+BK-111,Ola S1 Air,Electric Bike,130.00,Available
+BK-112,Scott Speedster 40,Road Bike,150.00,Maintenance
