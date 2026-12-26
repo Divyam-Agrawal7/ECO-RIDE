@@ -10,6 +10,8 @@ import streamlit as st
 
 from modules.constants import (
     DATETIME_FORMAT,
+    MAX_REDEMPTION_POINTS,
+    MIN_REDEMPTION_POINTS,
     PAYMENT_METHODS,
     PAYMENT_STATUSES,
     format_inr,
@@ -19,7 +21,9 @@ from modules.customers import (
     get_customer_rental_history,
     search_customers,
 )
+from modules.rewards import calculate_booking_pricing, ensure_customer_rewards_fields
 from modules.rentals import (
+    calculate_dynamic_rate,
     calculate_end_time,
     calculate_rental_charge,
     cancel_booking,
@@ -37,6 +41,7 @@ from modules.storage import (
     save_bikes,
     save_bookings,
     save_customers,
+    save_rewards,
     save_transactions,
 )
 from views.styles import render_empty_state, render_page_header, status_badge_html
@@ -44,8 +49,10 @@ from views.styles import render_empty_state, render_page_header, status_badge_ht
 
 def _persist_rental_bundle(state: dict[str, Any]) -> None:
     save_bikes(state["bikes"])
+    save_customers(state["customers"])
     save_bookings(state["bookings"])
     save_transactions(state["transactions"])
+    save_rewards(state.get("rewards", []))
 
 
 def _bookings_to_df(rows: list[dict[str, Any]]) -> pd.DataFrame:
@@ -232,23 +239,87 @@ def render_rental_processing(state: dict[str, Any]) -> None:
             start_dt = datetime.combine(start_date, start_time_val)
             start_str = start_dt.strftime(DATETIME_FORMAT)
             end_str = calculate_end_time(start_dt, duration_hours)
-            hourly_rate = float(bike_obj["price_per_hour"])
-            est_charge = calculate_rental_charge(hourly_rate, duration_hours)
+            base_hourly_rate = float(bike_obj["price_per_hour"])
+            dyn = calculate_dynamic_rate(base_hourly_rate, bikes)
+            hourly_rate = dyn["adjusted_rate"]
+            rate_diff = round(hourly_rate - base_hourly_rate, 2)
+            total_diff = round(rate_diff * duration_hours, 2)
+            pct_change = round((dyn["multiplier"] - 1.0) * 100)
+            if dyn["mode"] == "surge":
+                st.warning(
+                    f"🔥 **PEAK DEMAND** | Cost **increased by +{pct_change}%** "
+                    f"(**+{format_inr(rate_diff)}/hr**, **+{format_inr(total_diff)}** total for {duration_hours:.1f} hrs) — "
+                    f"{format_inr(base_hourly_rate)} → **{format_inr(hourly_rate)}/hr**. ({dyn['reason']})"
+                )
+            elif dyn["mode"] == "offpeak":
+                st.success(
+                    f"🌅 **LOW DEMAND (Happy Hour)** | Cost **decreased by {pct_change}%** "
+                    f"(**{format_inr(rate_diff)}/hr**, **{format_inr(total_diff)}** total for {duration_hours:.1f} hrs) — "
+                    f"{format_inr(base_hourly_rate)} → **{format_inr(hourly_rate)}/hr**. ({dyn['reason']})"
+                )
+            else:
+                st.info(
+                    f"💡 **NORMAL DEMAND** | Standard rate (**0% change**, {format_inr(0)}/hr difference) — "
+                    f"**{format_inr(hourly_rate)}/hr**. ({dyn['reason']})"
+                )
+            cust_obj = next(c for c in customers if c["customer_id"] == sel_cust_id)
+            ensure_customer_rewards_fields(cust_obj)
+            avail_pts = int(cust_obj["reward_points"])
 
-            # Live charge calculation preview
+            # Optional reward points redemption control
+            max_slider = min(avail_pts, MAX_REDEMPTION_POINTS)
+            redeem_pts = 0
+            if max_slider >= MIN_REDEMPTION_POINTS:
+                redeem_pts = st.number_input(
+                    f"Redeem Reward Points (Available: {avail_pts} pts | 0 or {MIN_REDEMPTION_POINTS}–{max_slider})",
+                    min_value=0,
+                    max_value=max_slider,
+                    value=0,
+                    step=10,
+                    key="nb_redeem_pts",
+                )
+            else:
+                st.caption(
+                    f"⭐ Reward Balance: **{avail_pts} pts** "
+                    f"(minimum **{MIN_REDEMPTION_POINTS} pts** required to redeem)."
+                )
+
+            pricing_error = None
+            try:
+                pricing = calculate_booking_pricing(
+                    hourly_rate=hourly_rate,
+                    duration_hours=duration_hours,
+                    customer=cust_obj,
+                    redeem_points=int(redeem_pts),
+                )
+            except ValueError as exc:
+                pricing_error = str(exc)
+                pricing = calculate_booking_pricing(
+                    hourly_rate=hourly_rate,
+                    duration_hours=duration_hours,
+                    customer=cust_obj,
+                    redeem_points=0,
+                )
+
+            # Live 11-item charge & rewards preview
             st.markdown(
                 f"""
                 <div class="eco-charge-box">
-                    <div class="eco-charge-label">Estimated Rental Charge Preview</div>
-                    <div class="eco-charge-amount">{format_inr(est_charge)}</div>
+                    <div class="eco-charge-label">Final Payable Price Preview ({pricing['membership_tier']} Tier)</div>
+                    <div class="eco-charge-amount">{format_inr(pricing['final_price'])}</div>
                     <div class="eco-charge-formula">
-                        {format_inr(hourly_rate)}/hour × {duration_hours:.1f} hours = <strong>{format_inr(est_charge)}</strong>
-                        &nbsp;|&nbsp; Period: <strong>{start_str}</strong> → <strong>{end_str}</strong>
+                        Base: <strong>{format_inr(pricing['base_charge'])}</strong> ({format_inr(hourly_rate)}/hr × {duration_hours:.1f} hrs)
+                        &nbsp;|&nbsp; Membership ({int(pricing['membership_discount_rate'] * 100)}%): <strong>-{format_inr(pricing['membership_discount'])}</strong>
+                        &nbsp;|&nbsp; Redemption ({pricing['redeem_points']} pts): <strong>-{format_inr(pricing['redemption_discount'])}</strong>
+                        <br/>Period: <strong>{start_str}</strong> → <strong>{end_str}</strong>
+                        &nbsp;|&nbsp; Expected Points Earned: <strong>+{pricing['expected_points_earned']} pts</strong>
                     </div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
+            if pricing_error:
+                st.error(f"⛔ {pricing_error}")
 
             # Live interval conflict check
             is_avail, avail_msg, _ = check_bike_availability(
@@ -259,7 +330,12 @@ def render_rental_processing(state: dict[str, Any]) -> None:
             else:
                 st.error(f"⛔ {avail_msg}")
 
-            if st.button("✅ Confirm & Create Booking", type="primary", disabled=not is_avail, key="nb_confirm"):
+            if st.button(
+                "✅ Confirm & Create Booking",
+                type="primary",
+                disabled=(not is_avail or pricing_error is not None),
+                key="nb_confirm",
+            ):
                 try:
                     bkg, tx = create_booking(
                         bikes=bikes,
@@ -275,11 +351,12 @@ def render_rental_processing(state: dict[str, Any]) -> None:
                         payment_status=init_payment,
                         payment_method=pay_method,
                         notes=notes,
+                        redeem_points=int(redeem_pts),
                     )
                     _persist_rental_bundle(state)
                     st.success(
                         f"Booking **{bkg['booking_id']}** created ({bkg['status']})! "
-                        f"Charge: **{format_inr(bkg['estimated_charge'])}** | Transaction: **{tx['transaction_id']}** ({tx['payment_status']})."
+                        f"Final Price: **{format_inr(bkg['final_price'])}** | Transaction: **{tx['transaction_id']}** ({tx['payment_status']})."
                     )
                     st.rerun()
                 except (ValueError, StorageError) as exc:
@@ -347,11 +424,19 @@ def render_rental_processing(state: dict[str, Any]) -> None:
                             payment_status=comp_pay_status,
                             payment_method=comp_pay_method,
                             payment_notes=comp_notes,
+                            customers=customers,
+                            rewards_ledger=state.setdefault("rewards", []),
                         )
                         _persist_rental_bundle(state)
+                        rw = bkg.get("rewards_summary") or {}
+                        rw_msg = ""
+                        if rw.get("points_earned"):
+                            rw_msg = f" Earned **+{rw['points_earned']} pts**."
+                        if rw.get("tier_upgraded"):
+                            rw_msg += f" 🎉 Upgraded from **{rw['previous_tier']}** to **{rw['new_tier']}**!"
                         st.success(
                             f"Completed **{bkg['booking_id']}**. Payment: **{tx['payment_status']}** "
-                            f"({format_inr(tx['amount'])}). Bike availability updated automatically."
+                            f"({format_inr(tx['amount'])}).{rw_msg}"
                         )
                         st.rerun()
                     except (ValueError, StorageError) as exc:

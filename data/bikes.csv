@@ -1,13 +1,101 @@
 bike_id,model,category,price_per_hour,status
-BK-101,Ather 450X Gen 3,Electric Bike,140.00,Available
-BK-102,Hero Lectro C5X,Electric Bike,90.00,Rented
-BK-103,Honda Activa 6G,Gearless Scooter,110.00,Booked
-BK-104,TVS Ntorq 125,Gearless Scooter,120.00,Available
-BK-105,Trek Marlin 6,Mountain Bike,100.00,Available
-BK-106,Firefox Bad Attitude 8,Mountain Bike,85.00,Maintenance
-BK-107,Btwin Riverside 120,Hybrid,70.00,Available
-BK-108,Giant Escape 3,Hybrid,95.00,Available
-BK-109,Montra Trance Pro,City Commuter,60.00,Available
-BK-110,Hero Sprint Pro,City Commuter,55.00,Booked
-BK-111,Ola S1 Air,Electric Bike,130.00,Available
-BK-112,Scott Speedster 40,Road Bike,150.00,Maintenance
+ERB0001,Bajaj Avenger 160,Motorbike,160.00,Available
+ERB0002,Bajaj Pulsar N160,Motorbike,150.00,Available
+ERB0003,Hero Xpulse 200,Motorbike,175.00,Available
+ERB0004,TVS Apache RTR 160,Motorbike,155.00,Available
+ERB0005,Yamaha Fascino 125,Scooter,95.00,Available
+ERB0006,Yamaha R15,Motorbike,210.00,Available
+ERB0007,Honda SP 125,Motorbike,120.00,Available
+ERB0008,TVS Apache RTR 160,Motorbike,155.00,Available
+ERB0009,Bajaj Avenger 160,Motorbike,150.00,Available
+ERB0010,Yamaha R15,Motorbike,220.00,Available
+ERB0011,Royal Enfield Hunter 350,Motorbike,190.00,Available
+ERB0012,KTM Duke 200,Motorbike,225.00,Available
+ERB0013,Yamaha FZ-S,Motorbike,150.00,Available
+ERB0014,KTM Duke 200,Motorbike,210.00,Available
+ERB0015,TVS Apache RTR 160,Motorbike,155.00,Available
+ERB0016,Hero Xpulse 200,Motorbike,175.00,Available
+ERB0017,Bajaj Avenger 160,Motorbike,160.00,Available
+ERB0018,Royal Enfield Classic 350,Motorbike,185.00,Available
+ERB0019,KTM Duke 200,Motorbike,220.00,Available
+ERB0020,Hero Xpulse 200,Motorbike,175.00,Available
+ERB0021,Yamaha FZ-S,Motorbike,150.00,Available
+ERB0022,Bajaj Pulsar N160,Motorbike,150.00,Available
+ERB0023,TVS Jupiter,Scooter,100.00,Available
+ERB0024,Yamaha R15,Motorbike,220.00,Available
+ERB0025,TVS Jupiter,Scooter,100.00,Available
+ERB0026,TVS Jupiter,Scooter,100.00,Available
+ERB0027,Bajaj Avenger 160,Motorbike,150.00,Available
+ERB0028,Suzuki Access 125,Scooter,95.00,Available
+ERB0029,Bajaj Avenger 160,Motorbike,150.00,Available
+ERB0030,Yamaha Fascino 125,Scooter,95.00,Available
+ERB0031,Royal Enfield Classic 350,Motorbike,180.00,Available
+ERB0032,Bajaj Pulsar N160,Motorbike,140.00,Available
+ERB0033,KTM Duke 200,Motorbike,225.00,Available
+ERB0034,Honda SP 125,Motorbike,125.00,Available
+ERB0035,TVS Ntorq 125,Scooter,100.00,Available
+ERB0036,Bajaj Avenger 160,Motorbike,160.00,Available
+ERB0037,Honda Dio,Scooter,80.00,Available
+ERB0038,Bajaj Pulsar N160,Motorbike,140.00,Available
+ERB0039,TVS Ntorq 125,Scooter,90.00,Available
+ERB0040,TVS Ntorq 125,Scooter,100.00,Available
+ERB0041,Bajaj Avenger 160,Motorbike,140.00,Available
+ERB0042,Honda SP 125,Motorbike,125.00,Available
+ERB0043,TVS Ntorq 125,Scooter,90.00,Available
+ERB0044,Bajaj Pulsar N160,Motorbike,145.00,Available
+ERB0045,TVS Jupiter,Scooter,100.00,Available
+ERB0046,Royal Enfield Classic 350,Motorbike,180.00,Available
+ERB0047,Honda SP 125,Motorbike,130.00,Available
+ERB0048,Yamaha Fascino 125,Scooter,95.00,Available
+ERB0049,Yamaha R15,Motorbike,210.00,Available
+ERB0050,Hero Xpulse 200,Motorbike,175.00,Available
+ERB0051,Royal Enfield Classic 350,Motorbike,185.00,Available
+ERB0052,Bajaj Pulsar N160,Motorbike,150.00,Available
+ERB0053,Honda Dio,Scooter,70.00,Available
+ERB0054,TVS Ntorq 125,Scooter,105.00,Available
+ERB0055,Honda SP 125,Motorbike,125.00,Available
+ERB0056,Bajaj Pulsar N160,Motorbike,145.00,Available
+ERB0057,Hero Xpulse 200,Motorbike,175.00,Available
+ERB0058,Honda SP 125,Motorbike,120.00,Available
+ERB0059,Bajaj Avenger 160,Motorbike,150.00,Available
+ERB0060,TVS Ntorq 125,Scooter,90.00,Available
+ERB0061,Royal Enfield Classic 350,Motorbike,180.00,Available
+ERB0062,Hero Xpulse 200,Motorbike,175.00,Available
+ERB0063,Royal Enfield Classic 350,Motorbike,185.00,Available
+ERB0064,Honda SP 125,Motorbike,130.00,Available
+ERB0065,TVS Ntorq 125,Scooter,90.00,Available
+ERB0066,TVS Jupiter,Scooter,90.00,Available
+ERB0067,Royal Enfield Hunter 350,Motorbike,195.00,Available
+ERB0068,TVS Ntorq 125,Scooter,110.00,Available
+ERB0069,TVS Jupiter,Scooter,95.00,Available
+ERB0070,Hero Xpulse 200,Motorbike,165.00,Available
+ERB0071,Hero Xpulse 200,Motorbike,180.00,Available
+ERB0072,Hero Xpulse 200,Motorbike,180.00,Available
+ERB0073,Honda SP 125,Motorbike,120.00,Available
+ERB0074,Hero Xpulse 200,Motorbike,180.00,Available
+ERB0075,TVS Apache RTR 160,Motorbike,145.00,Available
+ERB0076,Bajaj Pulsar N160,Motorbike,145.00,Available
+ERB0077,TVS Ntorq 125,Scooter,100.00,Available
+ERB0078,Bajaj Avenger 160,Motorbike,160.00,Available
+ERB0079,TVS Ntorq 125,Scooter,100.00,Available
+ERB0080,Hero Xpulse 200,Motorbike,175.00,Available
+ERB0081,Bajaj Avenger 160,Motorbike,160.00,Maintenance
+ERB0082,Royal Enfield Hunter 350,Motorbike,195.00,Maintenance
+ERB0083,Suzuki Access 125,Scooter,95.00,Maintenance
+ERB0084,Bajaj Avenger 160,Motorbike,140.00,Maintenance
+ERB0085,Yamaha FZ-S,Motorbike,155.00,Maintenance
+ERB0086,Suzuki Access 125,Scooter,85.00,Maintenance
+ERB0087,Bajaj Pulsar N160,Motorbike,145.00,Maintenance
+ERB0088,Honda Dio,Scooter,90.00,Maintenance
+ERB0089,Honda Dio,Scooter,85.00,Maintenance
+ERB0090,Bajaj Avenger 160,Motorbike,150.00,Maintenance
+ERB0091,Suzuki Access 125,Scooter,100.00,Rented
+ERB0092,Royal Enfield Hunter 350,Motorbike,195.00,Rented
+ERB0093,Suzuki Access 125,Scooter,95.00,Rented
+ERB0094,Bajaj Pulsar N160,Motorbike,130.00,Rented
+ERB0095,Suzuki Access 125,Scooter,85.00,Rented
+ERB0096,TVS Jupiter,Scooter,100.00,Rented
+ERB0097,Honda SP 125,Motorbike,130.00,Rented
+ERB0098,Yamaha FZ-S,Motorbike,150.00,Rented
+ERB0099,Honda Dio,Scooter,90.00,Rented
+ERB0100,TVS Ntorq 125,Scooter,100.00,Rented

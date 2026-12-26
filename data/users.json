@@ -1,0 +1,50 @@
+[
+  {
+    "user_id": "ADM-101",
+    "username": "admin",
+    "role": "admin",
+    "customer_id": "",
+    "full_name": "EcoRide Demo Admin",
+    "email": "admin@ecoride.local",
+    "password_salt": "24e5c2e1e47c9040894db2982bc41311",
+    "password_hash": "6a87567286ef95f5151bdaacfc1baeeab65f677f3925e94524ad6857042e4d4a",
+    "is_active": true,
+    "created_at": "2026-12-24 10:58"
+  },
+  {
+    "user_id": "USR-1001",
+    "username": "rohan_r",
+    "role": "customer",
+    "customer_id": "CUS-110",
+    "full_name": "Rohan hehta",
+    "email": "",
+    "password_salt": "b44fa8d0c2267288aca1d9a8ba7652a3",
+    "password_hash": "fd47b8954e5a3463d6539e45245ee082a50da75367ec409409224ad213cc25c3",
+    "is_active": true,
+    "created_at": "2026-12-24 11:01"
+  },
+  {
+    "user_id": "USR-1002",
+    "username": "rohan_e",
+    "role": "customer",
+    "customer_id": "CUS-101",
+    "full_name": "Divyam",
+    "email": "agdivyam777@gmail.com",
+    "password_salt": "7709d9404df1f52de18fbc5f375c3a25",
+    "password_hash": "67a9b1e3d526aab65f727a17158de65569e7f8daadb649f2149c071b8919b2d0",
+    "is_active": true,
+    "created_at": "2026-12-24 11:29"
+  },
+  {
+    "user_id": "USR-1003",
+    "username": "demo_rider",
+    "role": "customer",
+    "customer_id": "ERC00160",
+    "full_name": "Rohan Bhat",
+    "email": "customer0160@example.com",
+    "password_salt": "22ac063d5276f032b5e8bf67e7ce5ff1",
+    "password_hash": "6d3bfe149df6a95f424359cb3c7409fa36cda1ceefac4dc24fc6693ed02f5f31",
+    "is_active": true,
+    "created_at": "2026-12-24 21:32"
+  }
+]

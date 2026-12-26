@@ -8,21 +8,35 @@ from __future__ import annotations
 
 import streamlit as st
 
-from modules.storage import StorageError, load_all_data
+from modules.auth import (
+    AuthorizationError,
+    bootstrap_admin_from_env,
+    is_session_valid,
+    require_role,
+)
+from modules.storage import StorageError, load_all_data, save_users
+from views.admin_settings import render_admin_settings
+from views.auth_page import render_auth_page
 from views.bike_inventory import render_bike_inventory
+from views.customer_portal import render_customer_portal
 from views.dashboard import render_dashboard
 from views.help_about import render_help_about
 from views.rental_analytics import render_rental_analytics
 from views.rental_processing import render_rental_processing
 from views.reports_data import render_reports_data
+from views.rewards_membership import render_rewards_membership
+from views.routes_parking_map import render_routes_parking_map
 from views.styles import inject_custom_css, render_brand_sidebar
 
 NAV_ITEMS = [
     "🏠 Dashboard",
     "🚲 A. Bike Inventory",
     "📝 B. Rental Processing",
+    "🏆 Rewards & Membership",
+    "🗺️ Two-Wheeler Routes & Parking Map",
     "📊 C. Rental Analytics",
     "💾 D. Reports & Data",
+    "⚙️ Admin Settings",
     "ℹ️ Help / About",
 ]
 
@@ -30,9 +44,12 @@ NAV_KEY_TO_LABEL = {
     "Dashboard": NAV_ITEMS[0],
     "A. Bike Inventory": NAV_ITEMS[1],
     "B. Rental Processing": NAV_ITEMS[2],
-    "C. Rental Analytics": NAV_ITEMS[3],
-    "D. Reports & Data": NAV_ITEMS[4],
-    "Help / About": NAV_ITEMS[5],
+    "Rewards & Membership": NAV_ITEMS[3],
+    "Two-Wheeler Routes & Parking Map": NAV_ITEMS[4],
+    "C. Rental Analytics": NAV_ITEMS[5],
+    "D. Reports & Data": NAV_ITEMS[6],
+    "Admin Settings": NAV_ITEMS[7],
+    "Help / About": NAV_ITEMS[8],
 }
 
 
@@ -47,6 +64,9 @@ def _load_state() -> dict:
             "customers": [],
             "bookings": [],
             "transactions": [],
+            "rewards": [],
+            "stations": [],
+            "users": [],
             "warnings": [str(exc)],
         }
 
@@ -83,20 +103,67 @@ def main() -> None:
     if "ecoride_data" not in st.session_state:
         st.session_state["ecoride_data"] = _load_state()
 
-    # Apply quick-action navigation BEFORE instantiating the sidebar radio widget.
+    state = st.session_state["ecoride_data"]
+
+    # Safely bootstrap initial admin ONLY from environment variables if none exists yet.
+    if bootstrap_admin_from_env(state.setdefault("users", [])):
+        try:
+            save_users(state["users"])
+        except StorageError:
+            pass
+
+    # Gate the entire app behind authenticated, role-verified sessions.
+    auth_user = st.session_state.get("auth_user")
+    if not is_session_valid(auth_user):
+        if auth_user is not None:
+            st.session_state.pop("auth_user", None)
+            st.warning("Your session has expired. Please sign in again.")
+        render_auth_page(state)
+        return
+
+    # Strictly route customers to the isolated Customer Portal.
+    if auth_user["role"] == "customer":
+        render_customer_portal(state, auth_user)
+        st.markdown(
+            '<div class="eco-footer-note">EcoRide — Smart Rentals. Greener Journeys. '
+            '| Customer Portal</div>',
+            unsafe_allow_html=True,
+        )
+        return
+
+    # Backend guard before any Admin Dashboard UI renders.
+    try:
+        require_role(auth_user, "admin")
+    except AuthorizationError as exc:
+        st.error(str(exc))
+        st.session_state.pop("auth_user", None)
+        return
+
+    # Apply quick-action navigation cleanly.
     if "pending_nav" in st.session_state:
         st.session_state["sidebar_nav"] = st.session_state.pop("pending_nav")
-    if "sidebar_nav" not in st.session_state:
+    if "sidebar_nav" not in st.session_state or st.session_state["sidebar_nav"] not in NAV_ITEMS:
         st.session_state["sidebar_nav"] = NAV_ITEMS[0]
 
-    selected_label = st.sidebar.radio(
-        "Navigation",
-        NAV_ITEMS,
-        key="sidebar_nav",
-        label_visibility="collapsed",
-    )
+    selected_label = st.session_state["sidebar_nav"]
 
-    state = st.session_state["ecoride_data"]
+    # Dot-free sidebar navigation buttons (Admin Dashboard)
+    for item in NAV_ITEMS:
+        is_active = item == selected_label
+        if st.sidebar.button(
+            item,
+            key=f"nav_btn_{item}",
+            type="primary" if is_active else "secondary",
+            width="stretch",
+        ):
+            st.session_state["sidebar_nav"] = item
+            st.rerun()
+
+    st.sidebar.markdown("---")
+    st.sidebar.caption(f"Admin: **{auth_user['full_name']}**  \nRole: `admin`")
+    if st.sidebar.button("🚪 Log Out", key="admin_logout", width="stretch"):
+        st.session_state.pop("auth_user", None)
+        st.rerun()
 
     # Sidebar quick summary
     st.sidebar.markdown("---")
@@ -108,7 +175,7 @@ def main() -> None:
         f"💳 Transactions: **{len(state['transactions'])}**"
     )
     st.sidebar.markdown("---")
-    st.sidebar.caption("PES University • CSE (AIML)  \nUE26CS151A Hackathon Level 3")
+    st.sidebar.caption("EcoRide Mobility Platform  \nSmart Rentals. Greener Journeys.")
 
     # Surface any non-fatal CSV/JSON warnings cleanly.
     if state.get("warnings"):
@@ -116,7 +183,7 @@ def main() -> None:
             for warning in state["warnings"]:
                 st.warning(warning)
 
-    # Route to the active page.
+    # Route to the active Admin page.
     if selected_label == NAV_ITEMS[0]:
         render_dashboard(state, _navigate_to)
     elif selected_label == NAV_ITEMS[1]:
@@ -124,15 +191,21 @@ def main() -> None:
     elif selected_label == NAV_ITEMS[2]:
         render_rental_processing(state)
     elif selected_label == NAV_ITEMS[3]:
-        render_rental_analytics(state)
+        render_rewards_membership(state)
     elif selected_label == NAV_ITEMS[4]:
-        render_reports_data(state, _reload_into_session)
+        render_routes_parking_map(state)
     elif selected_label == NAV_ITEMS[5]:
+        render_rental_analytics(state)
+    elif selected_label == NAV_ITEMS[6]:
+        render_reports_data(state, _reload_into_session)
+    elif selected_label == NAV_ITEMS[7]:
+        render_admin_settings(state, auth_user)
+    elif selected_label == NAV_ITEMS[8]:
         render_help_about()
 
     st.markdown(
         '<div class="eco-footer-note">EcoRide — Smart Rentals. Greener Journeys. '
-        '| Local CSV & JSON Persistence | UE26CS151A Hackathon Level 3</div>',
+        '| Local CSV & JSON Persistence</div>',
         unsafe_allow_html=True,
     )
 

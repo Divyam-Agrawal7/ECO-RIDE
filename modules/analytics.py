@@ -72,8 +72,9 @@ def compute_analytics(
     transactions: list[dict[str, Any]],
     start_date: date | datetime | str | None = None,
     end_date: date | datetime | str | None = None,
+    rewards_ledger: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Compute all Module C analytics KPIs and summary DataFrames."""
+    """Compute all Module C analytics KPIs, rewards metrics, and summary DataFrames."""
     scoped_bookings = filter_bookings_by_date_range(bookings, start_date, end_date)
 
     bike_map = {str(b.get("bike_id", "")).strip().lower(): b for b in bikes}
@@ -313,13 +314,74 @@ def compute_analytics(
 
     avg_duration = round(sum(durations) / len(durations), 2) if durations else 0.0
 
+    # --- Rewards, Discounts & Membership Analytics (Feature 6) ---
+    gross_charges = 0.0
+    total_mem_discounts = 0.0
+    total_red_discounts = 0.0
+    paid_completed_count = 0
+    for booking in completed_bookings:
+        tx = tx_map.get(str(booking.get("booking_id", "")).strip().lower())
+        if not tx or tx.get("payment_status") != "Paid":
+            continue
+        paid_completed_count += 1
+        gross_charges += float(tx.get("base_charge", booking.get("base_charge", tx.get("amount", 0.0))))
+        total_mem_discounts += float(tx.get("membership_discount", booking.get("membership_discount", 0.0)))
+        total_red_discounts += float(tx.get("redemption_discount", booking.get("redemption_discount", 0.0)))
+
+    total_discounts = round(total_mem_discounts + total_red_discounts, 2)
+    avg_discount_per_paid = round(total_discounts / paid_completed_count, 2) if paid_completed_count else 0.0
+
+    tier_counts: dict[str, int] = {"Bronze": 0, "Silver": 0, "Gold": 0, "Platinum": 0}
+    for cust in customers:
+        t = str(cust.get("membership_tier", "Bronze"))
+        tier_counts[t] = tier_counts.get(t, 0) + 1
+    tier_dist_df = pd.DataFrame(
+        [{"tier": k, "customers": v} for k, v in tier_counts.items()]
+    )
+
+    total_points_earned = 0
+    total_points_redeemed = 0
+    monthly_rewards_agg: dict[str, dict[str, int]] = {}
+    for entry in (rewards_ledger or []):
+        pe = int(entry.get("points_earned", 0) or 0)
+        pr = int(entry.get("points_redeemed", 0) or 0)
+        if str(entry.get("transaction_type", "")).upper() == "EARN":
+            total_points_earned += pe
+        elif str(entry.get("transaction_type", "")).upper() == "REDEEM":
+            total_points_redeemed += pr
+        ts = str(entry.get("timestamp", ""))
+        if len(ts) >= 7:
+            mk = ts[:7]
+            m_row = monthly_rewards_agg.setdefault(mk, {"month": mk, "points_earned": 0, "points_redeemed": 0})
+            if str(entry.get("transaction_type", "")).upper() == "EARN":
+                m_row["points_earned"] += pe
+            elif str(entry.get("transaction_type", "")).upper() == "REDEEM":
+                m_row["points_redeemed"] += pr
+
+    monthly_rewards_df = (
+        pd.DataFrame([monthly_rewards_agg[k] for k in sorted(monthly_rewards_agg.keys())])
+        if monthly_rewards_agg
+        else pd.DataFrame(columns=["month", "points_earned", "points_redeemed"])
+    )
+
     return {
         "scoped_bookings_count": len(scoped_bookings),
         "active_upcoming_count": len(active_upcoming),
         "total_completed_rentals": len(completed_bookings),
+        "total_paid_completed_rentals": paid_completed_count,
         "cancelled_bookings_count": len(cancelled_bookings),
+        "gross_rental_charges": round(gross_charges, 2),
+        "total_membership_discounts": round(total_mem_discounts, 2),
+        "total_redemption_discounts": round(total_red_discounts, 2),
+        "total_discounts_granted": total_discounts,
+        "avg_discount_per_paid_rental": avg_discount_per_paid,
         "total_realised_revenue": round(total_realised_revenue, 2),
+        "net_revenue": round(total_realised_revenue, 2),
         "pending_revenue": round(pending_revenue, 2),
+        "total_points_earned": total_points_earned,
+        "total_points_redeemed": total_points_redeemed,
+        "tier_distribution": tier_dist_df,
+        "monthly_rewards_stats": monthly_rewards_df,
         "avg_rental_duration": avg_duration,
         "top_bikes": top_bikes_df,
         "top_bikes_has_ties": top_bikes_has_ties,

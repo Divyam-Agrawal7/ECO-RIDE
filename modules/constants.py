@@ -18,8 +18,44 @@ BIKES_FILE = DATA_DIR / "bikes.csv"
 CUSTOMERS_FILE = DATA_DIR / "customers.json"
 BOOKINGS_FILE = DATA_DIR / "bookings.json"
 TRANSACTIONS_FILE = DATA_DIR / "transactions.json"
+REWARDS_FILE = DATA_DIR / "rewards.json"
+STATIONS_FILE = DATA_DIR / "stations.json"
+USERS_FILE = DATA_DIR / "users.json"
+CONFIG_FILE = DATA_DIR / "config.json"
 DOCS_DIR = PROJECT_ROOT / "docs"
 SCREENSHOTS_DIR = DOCS_DIR / "screenshots"
+
+# Central configurable Rewards & Membership Policy
+POINTS_RUPEE_DIVISOR = 10            # 1 reward point per complete ₹10 paid (after discounts)
+REWARD_REDEEM_POINTS_UNIT = 100      # 100 reward points...
+REWARD_REDEEM_RUPEES_UNIT = 10.0     # ...= ₹10.00 discount
+MIN_REDEMPTION_POINTS = 100          # Minimum points redeemable per booking
+MAX_REDEMPTION_POINTS = 500          # Maximum points redeemable per booking
+MAX_COMBINED_DISCOUNT_RATE = 0.25    # Combined membership + redemption cap: 25% of base charge
+
+# Membership tiers ordered from lowest to highest qualifying rental threshold.
+# Each tuple/dict specifies (tier_name, min_completed_paid_rentals, discount_rate).
+MEMBERSHIP_TIERS: list[dict[str, float | int | str]] = [
+    {"tier": "Bronze", "min_rentals": 0, "discount_rate": 0.00},
+    {"tier": "Silver", "min_rentals": 5, "discount_rate": 0.05},
+    {"tier": "Gold", "min_rentals": 10, "discount_rate": 0.10},
+    {"tier": "Platinum", "min_rentals": 20, "discount_rate": 0.15},
+]
+
+# Dynamic "Surge & Happy Hour" Pricing rules (supply & demand)
+DYNAMIC_SURGE_AVAILABLE_THRESHOLD = 2   # Fewer than 2 bikes available -> Peak Demand
+DYNAMIC_SURGE_MULTIPLIER = 1.20         # 1.2x hourly rate during Peak Demand
+DYNAMIC_OFFPEAK_IDLE_RATIO = 0.70       # More than 70% bikes available -> Happy Hour / Off-Peak
+DYNAMIC_OFFPEAK_MULTIPLIER = 0.85       # 15% discount (0.85x hourly rate) during Off-Peak
+
+# Reward ledger transaction types
+REWARD_TX_EARN = "EARN"
+REWARD_TX_REDEEM = "REDEEM"
+REWARD_TX_RESTORE = "RESTORE"
+
+# Default demonstration center for Two-Wheeler Routes & Parking Map (Bengaluru, India)
+DEFAULT_MAP_CENTER = (12.9716, 77.5946)
+DEFAULT_MAP_CITY = "Bengaluru, Karnataka, India"
 
 # CSV schema for bike inventory.
 BIKE_CSV_COLUMNS = ["bike_id", "model", "category", "price_per_hour", "status"]

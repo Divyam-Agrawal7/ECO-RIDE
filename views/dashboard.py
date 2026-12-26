@@ -11,7 +11,7 @@ import streamlit as st
 from modules.analytics import compute_analytics
 from modules.constants import format_inr
 from modules.inventory import get_fleet_summary
-from modules.rentals import get_enriched_bookings
+from modules.rentals import calculate_dynamic_rate, get_enriched_bookings
 from views.styles import (
     AMBER,
     BLUE,
@@ -33,17 +33,49 @@ def render_dashboard(state: dict[str, Any], navigate_to) -> None:
     bookings = state["bookings"]
     transactions = state["transactions"]
 
-    render_page_header(
-        "EcoRide Operations Dashboard",
-        "Smart Rentals. Greener Journeys. Live overview computed from persisted CSV and JSON records.",
-        icon="🏠",
-    )
-
     fleet = get_fleet_summary(bikes)
     analytics = compute_analytics(bikes, customers, bookings, transactions)
+    dyn_status = calculate_dynamic_rate(100.0, bikes)
+    pct_change = round((dyn_status["multiplier"] - 1.0) * 100)
+    if dyn_status["mode"] == "surge":
+        pill_cls = "eco-pill-surge"
+        pill_txt = f"🔥 PEAK DEMAND (+{pct_change}% / {dyn_status['multiplier']:.2f}×)"
+    elif dyn_status["mode"] == "offpeak":
+        pill_cls = "eco-pill-offpeak"
+        pill_txt = f"🌅 LOW DEMAND / HAPPY HOUR ({pct_change}% / {dyn_status['multiplier']:.2f}×)"
+    else:
+        pill_cls = "eco-pill-std"
+        pill_txt = "💡 NORMAL DEMAND (Standard 1.00×)"
+
+    # Uber-inspired split 3D hero banner
+    st.markdown(
+        f"""
+        <div class="eco-hero-grid">
+            <div class="eco-hero-left">
+                <div class="eco-hero-eyebrow">⚡ EcoRide Live Command Center</div>
+                <div class="eco-hero-title">Go anywhere with EcoRide.</div>
+                <p class="eco-hero-sub">
+                    Smart Rentals. Greener Journeys. Real-time fleet availability, dynamic surge &amp; happy-hour pricing,
+                    loyalty rewards, and interactive two-wheeler routes.
+                </p>
+            </div>
+            <div class="eco-hero-right">
+                <div>
+                    <div class="eco-hero-stat-label">Live Realised Revenue</div>
+                    <div class="eco-hero-stat-big">{format_inr(analytics['total_realised_revenue'])}</div>
+                    <div style="font-size:0.82rem;color:#52525B;">
+                        <strong>{fleet['available']}</strong> of <strong>{fleet['total']}</strong> bikes ready right now
+                    </div>
+                </div>
+                <span class="eco-hero-stat-pill {pill_cls}">{pill_txt}</span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     # Quick action strip
-    qa_col1, qa_col2, qa_col3, qa_spacer = st.columns([1.15, 1.35, 1.15, 2.35])
+    qa_col1, qa_col2, qa_col3 = st.columns([1, 1, 1])
     with qa_col1:
         if st.button("➕ Add Bike", type="primary", width="stretch", key="dash_add_bike"):
             navigate_to("A. Bike Inventory", {"inventory_tab": "Add Bike"})
@@ -56,34 +88,35 @@ def render_dashboard(state: dict[str, Any], navigate_to) -> None:
 
     st.markdown("<div style='height: 0.4rem'></div>", unsafe_allow_html=True)
 
-    # Row 1: Fleet KPIs
+    # Row 1: Fleet KPIs (cloud gray & charcoal-tinted neutral palette)
     r1 = st.columns(4)
     with r1[0]:
-        render_kpi_card("Total Bikes", str(fleet["total"]), f"{fleet['booked']} currently booked", "🚲", BRAND_PRIMARY)
+        render_kpi_card("Total Bikes", str(fleet["total"]), f"{fleet['booked']} currently booked", "🚲", "#18181B", "rgba(228, 228, 231, 0.90)")
     with r1[1]:
-        render_kpi_card("Available Bikes", str(fleet["available"]), "Ready for immediate rental", "✅", BRAND_ACCENT)
+        render_kpi_card("Available Bikes", str(fleet["available"]), "Ready for immediate rental", "✅", "#27272A", "rgba(212, 212, 216, 0.90)")
     with r1[2]:
-        render_kpi_card("Currently Rented", str(fleet["rented"]), "Active rides on the road", "🛣️", BLUE)
+        render_kpi_card("Currently Rented", str(fleet["rented"]), "Active rides on the road", "🛣️", "#3F3F46", "rgba(228, 228, 231, 0.90)")
     with r1[3]:
-        render_kpi_card("Under Maintenance", str(fleet["maintenance"]), "Excluded from bookings", "🔧", RED)
+        render_kpi_card("Under Maintenance", str(fleet["maintenance"]), "Excluded from bookings", "🔧", "#52525B", "rgba(212, 212, 216, 0.90)")
 
     st.markdown("<div style='height: 0.5rem'></div>", unsafe_allow_html=True)
 
-    # Row 2: Business KPIs
+    # Row 2: Business KPIs (cloud gray & charcoal-tinted neutral palette)
     r2 = st.columns(4)
     with r2[0]:
-        render_kpi_card("Registered Customers", str(len(customers)), "Stored in customers.json", "👥", BRAND_TEAL)
+        render_kpi_card("Registered Customers", str(len(customers)), "Stored in customers.json", "👥", "#27272A", "rgba(212, 212, 216, 0.90)")
     with r2[1]:
-        render_kpi_card("Active / Upcoming", str(analytics["active_upcoming_count"]), "Confirmed & Active bookings", "📅", AMBER)
+        render_kpi_card("Active / Upcoming", str(analytics["active_upcoming_count"]), "Confirmed & Active bookings", "📅", "#3F3F46", "rgba(228, 228, 231, 0.90)")
     with r2[2]:
-        render_kpi_card("Completed Rentals", str(analytics["total_completed_rentals"]), f"{analytics['cancelled_bookings_count']} cancelled excluded", "🏁", BRAND_PRIMARY)
+        render_kpi_card("Completed Rentals", str(analytics["total_completed_rentals"]), f"{analytics['cancelled_bookings_count']} cancelled excluded", "🏁", "#18181B", "rgba(212, 212, 216, 0.90)")
     with r2[3]:
         render_kpi_card(
             "Realised Revenue",
             format_inr(analytics["total_realised_revenue"]),
             f"Pending: {format_inr(analytics['pending_revenue'])}",
             "💰",
-            BRAND_ACCENT,
+            "#18181B",
+            "rgba(228, 228, 231, 0.92)",
         )
 
     st.markdown("<div style='height: 0.8rem'></div>", unsafe_allow_html=True)

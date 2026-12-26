@@ -46,6 +46,31 @@ def test_interval_overlap_logic() -> None:
     assert not intervals_overlap("2026-12-23 10:00", "2026-12-23 12:00", "2026-12-23 12:00", "2026-12-23 14:00")
 
 
+def test_dynamic_surge_and_happy_hour_pricing() -> None:
+    from modules.rentals import calculate_dynamic_rate
+
+    # 8/10 bikes available (80% > 70%) -> Happy Hour 0.85x
+    offpeak_fleet = [{"status": "Available"}] * 8 + [{"status": "Rented"}] * 2
+    res_off = calculate_dynamic_rate(100.0, offpeak_fleet)
+    assert res_off["mode"] == "offpeak"
+    assert res_off["multiplier"] == 0.85
+    assert res_off["adjusted_rate"] == 85.00
+
+    # 1/5 bikes available (< 2) -> Peak Demand Surge 1.2x
+    surge_fleet = [{"status": "Available"}] * 1 + [{"status": "Rented"}] * 4
+    res_surge = calculate_dynamic_rate(100.0, surge_fleet)
+    assert res_surge["mode"] == "surge"
+    assert res_surge["multiplier"] == 1.20
+    assert res_surge["adjusted_rate"] == 120.00
+
+    # 5/10 bikes available (50%) -> Standard 1.0x
+    std_fleet = [{"status": "Available"}] * 5 + [{"status": "Rented"}] * 5
+    res_std = calculate_dynamic_rate(100.0, std_fleet)
+    assert res_std["mode"] == "standard"
+    assert res_std["multiplier"] == 1.00
+    assert res_std["adjusted_rate"] == 100.00
+
+
 def test_booking_validation_and_overlap_prevention() -> None:
     bikes, customers, bookings, transactions = _setup_world()
 
@@ -58,7 +83,9 @@ def test_booking_validation_and_overlap_prevention() -> None:
         start_time="2026-12-24 10:00",
         duration_hours=3.0,
     )
-    assert bkg["estimated_charge"] == 360.00
+    # With only 1 available bike (< 2), Peak Demand Surge (1.2x) applies: 120 * 1.2 * 3 = 432.00
+    assert bkg["estimated_charge"] == 432.00
+    assert bkg["dynamic_multiplier"] == 1.20
     assert bkg["end_time"] == "2026-12-24 13:00"
     assert tx["payment_status"] == "Pending"
     assert bikes[0]["status"] == "Booked"

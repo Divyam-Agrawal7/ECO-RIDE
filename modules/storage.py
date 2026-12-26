@@ -30,9 +30,13 @@ from modules.constants import (
     BOOKINGS_FILE,
     CUSTOMERS_FILE,
     DATA_DIR,
+    REWARDS_FILE,
+    STATIONS_FILE,
     TRANSACTIONS_FILE,
+    USERS_FILE,
     safe_float,
 )
+from modules.rewards import ensure_customer_rewards_fields
 
 
 class StorageError(Exception):
@@ -48,6 +52,9 @@ def get_data_paths(data_dir: Path | str | None = None) -> dict[str, Path]:
         "customers": base / CUSTOMERS_FILE.name,
         "bookings": base / BOOKINGS_FILE.name,
         "transactions": base / TRANSACTIONS_FILE.name,
+        "rewards": base / REWARDS_FILE.name,
+        "stations": base / STATIONS_FILE.name,
+        "users": base / USERS_FILE.name,
     }
 
 
@@ -98,7 +105,7 @@ def initialize_data_files(data_dir: Path | str | None = None) -> list[str]:
         created.append(paths["bikes"].name)
 
     # Initialize JSON files with empty lists if missing.
-    for key in ("customers", "bookings", "transactions"):
+    for key in ("customers", "bookings", "transactions", "rewards", "stations", "users"):
         if not paths[key].exists():
             _atomic_write_text(paths[key], "[]\n")
             created.append(paths[key].name)
@@ -286,14 +293,17 @@ def _save_json_list(path: Path, records: list[dict[str, Any]]) -> Path:
 
 
 def load_customers(data_dir: Path | str | None = None) -> tuple[list[dict[str, Any]], list[str]]:
-    """Load customer records from ``customers.json``."""
+    """Load customer records from ``customers.json`` and safely migrate rewards fields."""
     paths = get_data_paths(data_dir)
     initialize_data_files(data_dir)
-    return _load_json_list(
+    records, warnings = _load_json_list(
         paths["customers"],
         required_keys=("customer_id", "full_name", "phone"),
         id_key="customer_id",
     )
+    for rec in records:
+        ensure_customer_rewards_fields(rec)
+    return records, warnings
 
 
 def save_customers(
@@ -347,19 +357,85 @@ def save_transactions(
     return _save_json_list(paths["transactions"], transactions)
 
 
+def load_rewards(data_dir: Path | str | None = None) -> tuple[list[dict[str, Any]], list[str]]:
+    """Load rewards ledger entries from ``rewards.json``."""
+    paths = get_data_paths(data_dir)
+    initialize_data_files(data_dir)
+    return _load_json_list(
+        paths["rewards"],
+        required_keys=("entry_id", "customer_id", "booking_id", "transaction_type"),
+        id_key="entry_id",
+    )
+
+
+def save_rewards(
+    rewards_ledger: list[dict[str, Any]], data_dir: Path | str | None = None
+) -> Path:
+    """Save rewards ledger entries to ``rewards.json``."""
+    paths = get_data_paths(data_dir)
+    initialize_data_files(data_dir)
+    return _save_json_list(paths["rewards"], rewards_ledger)
+
+
+def load_stations(data_dir: Path | str | None = None) -> tuple[list[dict[str, Any]], list[str]]:
+    """Load rental station locations from ``stations.json``."""
+    paths = get_data_paths(data_dir)
+    initialize_data_files(data_dir)
+    return _load_json_list(
+        paths["stations"],
+        required_keys=("station_id", "name"),
+        id_key="station_id",
+    )
+
+
+def save_stations(
+    stations: list[dict[str, Any]], data_dir: Path | str | None = None
+) -> Path:
+    """Save rental station locations to ``stations.json``."""
+    paths = get_data_paths(data_dir)
+    initialize_data_files(data_dir)
+    return _save_json_list(paths["stations"], stations)
+
+
+def load_users(data_dir: Path | str | None = None) -> tuple[list[dict[str, Any]], list[str]]:
+    """Load authenticated user accounts from ``users.json``."""
+    paths = get_data_paths(data_dir)
+    initialize_data_files(data_dir)
+    return _load_json_list(
+        paths["users"],
+        required_keys=("user_id", "username", "role"),
+        id_key="user_id",
+    )
+
+
+def save_users(
+    users: list[dict[str, Any]], data_dir: Path | str | None = None
+) -> Path:
+    """Save authenticated user accounts to ``users.json``."""
+    paths = get_data_paths(data_dir)
+    initialize_data_files(data_dir)
+    return _save_json_list(paths["users"], users)
+
+
 def load_all_data(data_dir: Path | str | None = None) -> dict[str, Any]:
-    """Load all four data files and return records plus collected warnings."""
+    """Load all EcoRide data files and return records plus collected warnings."""
     initialize_data_files(data_dir)
     bikes, w_bikes = load_bikes(data_dir)
     customers, w_customers = load_customers(data_dir)
     bookings, w_bookings = load_bookings(data_dir)
     transactions, w_tx = load_transactions(data_dir)
+    rewards, w_rewards = load_rewards(data_dir)
+    stations, w_stations = load_stations(data_dir)
+    users, w_users = load_users(data_dir)
     return {
         "bikes": bikes,
         "customers": customers,
         "bookings": bookings,
         "transactions": transactions,
-        "warnings": w_bikes + w_customers + w_bookings + w_tx,
+        "rewards": rewards,
+        "stations": stations,
+        "users": users,
+        "warnings": w_bikes + w_customers + w_bookings + w_tx + w_rewards + w_stations + w_users,
     }
 
 
@@ -368,12 +444,19 @@ def save_all_data(
     customers: list[dict[str, Any]],
     bookings: list[dict[str, Any]],
     transactions: list[dict[str, Any]],
+    rewards: list[dict[str, Any]] | None = None,
+    stations: list[dict[str, Any]] | None = None,
     data_dir: Path | str | None = None,
 ) -> dict[str, Path]:
-    """Persist all four datasets to their respective CSV/JSON files."""
-    return {
+    """Persist EcoRide datasets to their respective CSV/JSON files."""
+    saved = {
         "bikes": save_bikes(bikes, data_dir),
         "customers": save_customers(customers, data_dir),
         "bookings": save_bookings(bookings, data_dir),
         "transactions": save_transactions(transactions, data_dir),
     }
+    if rewards is not None:
+        saved["rewards"] = save_rewards(rewards, data_dir)
+    if stations is not None:
+        saved["stations"] = save_stations(stations, data_dir)
+    return saved

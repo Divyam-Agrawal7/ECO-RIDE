@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from modules.constants import normalize_id, now_str
+from modules.rewards import default_rewards_fields
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -70,7 +71,7 @@ def add_customer(
         raise ValueError(
             f"Customer ID '{data['customer_id']}' already exists. Please use a unique ID."
         )
-    record = {**data, "created_at": now_str()}
+    record = {**data, **default_rewards_fields(), "created_at": now_str()}
     customers.append(record)
     return record
 

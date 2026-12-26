@@ -22,7 +22,15 @@ from modules.storage import (
 
 def test_initialize_creates_all_four_files_without_overwriting(tmp_path: Path) -> None:
     created = initialize_data_files(tmp_path)
-    assert set(created) == {"bikes.csv", "customers.json", "bookings.json", "transactions.json"}
+    assert set(created) == {
+        "bikes.csv",
+        "customers.json",
+        "bookings.json",
+        "transactions.json",
+        "rewards.json",
+        "stations.json",
+        "users.json",
+    }
 
     # Save real data, then call initialize again -> must NOT overwrite.
     demo = get_demo_dataset()

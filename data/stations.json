@@ -1,0 +1,102 @@
+[
+  {
+    "station_id": "STN-01",
+    "name": "MG Road Hub [DEMO]",
+    "type": "Rental Hub & Showroom",
+    "address": "MG Road, Bengaluru, Karnataka",
+    "lat": 12.9756,
+    "lng": 77.6066,
+    "phone": "+91 80 4100 0001",
+    "emergency_dropoff": true
+  },
+  {
+    "station_id": "STN-02",
+    "name": "Koramangala Hub [DEMO]",
+    "type": "Rental Hub & Showroom",
+    "address": "Koramangala, Bengaluru, Karnataka",
+    "lat": 12.9352,
+    "lng": 77.6245,
+    "phone": "+91 80 4100 0002",
+    "emergency_dropoff": true
+  },
+  {
+    "station_id": "STN-03",
+    "name": "Rajajinagar Hub [DEMO]",
+    "type": "Rental Hub & Showroom",
+    "address": "Rajajinagar, Bengaluru, Karnataka",
+    "lat": 12.9916,
+    "lng": 77.555,
+    "phone": "+91 80 4100 0003",
+    "emergency_dropoff": true
+  },
+  {
+    "station_id": "STN-04",
+    "name": "Indiranagar Hub [DEMO]",
+    "type": "Rental Hub & Showroom",
+    "address": "Indiranagar, Bengaluru, Karnataka",
+    "lat": 12.9784,
+    "lng": 77.6408,
+    "phone": "+91 80 4100 0004",
+    "emergency_dropoff": true
+  },
+  {
+    "station_id": "STN-05",
+    "name": "Electronic City Hub [DEMO]",
+    "type": "Rental Hub & Showroom",
+    "address": "Electronic City, Bengaluru, Karnataka",
+    "lat": 12.8452,
+    "lng": 77.6602,
+    "phone": "+91 80 4100 0005",
+    "emergency_dropoff": true
+  },
+  {
+    "station_id": "STN-06",
+    "name": "Yelahanka Hub [DEMO]",
+    "type": "Rental Hub & Showroom",
+    "address": "Yelahanka, Bengaluru, Karnataka",
+    "lat": 13.1007,
+    "lng": 77.5963,
+    "phone": "+91 80 4100 0006",
+    "emergency_dropoff": true
+  },
+  {
+    "station_id": "STN-07",
+    "name": "Malleshwaram Hub [DEMO]",
+    "type": "Rental Hub & Showroom",
+    "address": "Malleshwaram, Bengaluru, Karnataka",
+    "lat": 13.0031,
+    "lng": 77.5643,
+    "phone": "+91 80 4100 0007",
+    "emergency_dropoff": true
+  },
+  {
+    "station_id": "STN-08",
+    "name": "Whitefield Hub [DEMO]",
+    "type": "Rental Hub & Showroom",
+    "address": "Whitefield, Bengaluru, Karnataka",
+    "lat": 12.9698,
+    "lng": 77.75,
+    "phone": "+91 80 4100 0008",
+    "emergency_dropoff": true
+  },
+  {
+    "station_id": "STN-09",
+    "name": "HSR Layout Hub [DEMO]",
+    "type": "Rental Hub & Showroom",
+    "address": "HSR Layout, Bengaluru, Karnataka",
+    "lat": 12.9116,
+    "lng": 77.6389,
+    "phone": "+91 80 4100 0009",
+    "emergency_dropoff": true
+  },
+  {
+    "station_id": "STN-10",
+    "name": "Jayanagar Hub [DEMO]",
+    "type": "Rental Hub & Showroom",
+    "address": "Jayanagar, Bengaluru, Karnataka",
+    "lat": 12.925,
+    "lng": 77.5838,
+    "phone": "+91 80 4100 0010",
+    "emergency_dropoff": true
+  }
+]

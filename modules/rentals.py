@@ -16,6 +16,10 @@ from typing import Any
 from modules.constants import (
     ACTIVE_BOOKING_STATUSES,
     DATETIME_FORMAT,
+    DYNAMIC_OFFPEAK_IDLE_RATIO,
+    DYNAMIC_OFFPEAK_MULTIPLIER,
+    DYNAMIC_SURGE_AVAILABLE_THRESHOLD,
+    DYNAMIC_SURGE_MULTIPLIER,
     PAYMENT_METHODS,
     PAYMENT_STATUSES,
     normalize_id,
@@ -24,6 +28,56 @@ from modules.constants import (
 )
 from modules.customers import find_customer_by_id
 from modules.inventory import find_bike_by_id, sync_bike_status
+from modules.rewards import (
+    calculate_booking_pricing,
+    process_completed_paid_rewards,
+    restore_redeemed_points_on_refund,
+)
+
+
+def calculate_dynamic_rate(
+    base_hourly_rate: float,
+    bikes: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Adjust hourly rate based on real-time fleet availability (supply & demand).
+
+    - Fewer than 2 bikes available -> Peak Demand (1.2x rate, +20%)
+    - More than 70% of bikes available -> Early Bird / Happy Hour (0.85x rate, -15%)
+    - Otherwise -> Standard Rate (1.0x)
+    """
+    base_rate = round(float(base_hourly_rate), 2)
+    total_bikes = len(bikes)
+    available_bikes = sum(1 for b in bikes if str(b.get("status", "")).strip() == "Available")
+    idle_ratio = (available_bikes / total_bikes) if total_bikes > 0 else 0.0
+
+    if total_bikes > 0 and available_bikes < DYNAMIC_SURGE_AVAILABLE_THRESHOLD:
+        multiplier = DYNAMIC_SURGE_MULTIPLIER
+        label = "Peak Demand (1.2x)"
+        reason = f"Only {available_bikes} of {total_bikes} bike(s) available (< {DYNAMIC_SURGE_AVAILABLE_THRESHOLD})."
+        mode = "surge"
+    elif total_bikes > 0 and idle_ratio > DYNAMIC_OFFPEAK_IDLE_RATIO:
+        multiplier = DYNAMIC_OFFPEAK_MULTIPLIER
+        label = "Happy Hour / Off-Peak (15% Off)"
+        reason = f"{available_bikes} of {total_bikes} bikes ({idle_ratio * 100:.0f}%) are sitting idle (> 70%)."
+        mode = "offpeak"
+    else:
+        multiplier = 1.0
+        label = "Standard Rate (1.0x)"
+        reason = f"{available_bikes} of {total_bikes} bikes ({idle_ratio * 100:.0f}%) available."
+        mode = "standard"
+
+    adjusted_rate = round(base_rate * multiplier, 2)
+    return {
+        "base_hourly_rate": base_rate,
+        "adjusted_rate": adjusted_rate,
+        "multiplier": multiplier,
+        "label": label,
+        "reason": reason,
+        "mode": mode,
+        "available_bikes": available_bikes,
+        "total_bikes": total_bikes,
+        "idle_ratio": round(idle_ratio, 4),
+    }
 
 
 def calculate_rental_charge(hourly_rate: float, duration_hours: float) -> float:
@@ -193,8 +247,9 @@ def create_booking(
     payment_status: str = "Pending",
     payment_method: str = "UPI",
     notes: str = "",
+    redeem_points: int = 0,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Create a validated booking, matching transaction, and update bike status."""
+    """Create a validated booking, matching transaction (with discounts), and update bike status."""
     clean_booking_id = normalize_id(booking_id)
     if not clean_booking_id:
         raise ValueError("Booking ID is required.")
@@ -238,8 +293,15 @@ def create_booking(
     if not available:
         raise ValueError(reason)
 
-    hourly_rate = round(float(bike["price_per_hour"]), 2)
-    estimated_charge = calculate_rental_charge(hourly_rate, duration)
+    base_hourly_rate = round(float(bike["price_per_hour"]), 2)
+    dyn = calculate_dynamic_rate(base_hourly_rate, bikes)
+    hourly_rate = dyn["adjusted_rate"]
+    pricing = calculate_booking_pricing(
+        hourly_rate=hourly_rate,
+        duration_hours=duration,
+        customer=customer,
+        redeem_points=redeem_points,
+    )
     timestamp = now_str()
 
     booking_record = {
@@ -249,8 +311,20 @@ def create_booking(
         "start_time": start_dt.strftime(DATETIME_FORMAT),
         "duration_hours": duration,
         "end_time": end_str,
+        "base_hourly_rate": base_hourly_rate,
+        "dynamic_pricing_label": dyn["label"],
+        "dynamic_multiplier": dyn["multiplier"],
         "hourly_rate": hourly_rate,
-        "estimated_charge": estimated_charge,
+        "base_charge": pricing["base_charge"],
+        "membership_tier": pricing["membership_tier"],
+        "membership_discount_rate": pricing["membership_discount_rate"],
+        "membership_discount": pricing["membership_discount"],
+        "redeem_points": pricing["redeem_points"],
+        "redemption_discount": pricing["redemption_discount"],
+        "total_discount": pricing["total_discount"],
+        "final_price": pricing["final_price"],
+        "estimated_charge": pricing["final_price"],
+        "expected_points_earned": pricing["expected_points_earned"],
         "status": initial_status,
         "notes": (notes or "").strip(),
         "created_at": timestamp,
@@ -264,11 +338,18 @@ def create_booking(
         "booking_id": clean_booking_id,
         "customer_id": customer["customer_id"],
         "bike_id": bike["bike_id"],
-        "amount": estimated_charge,
+        "base_charge": pricing["base_charge"],
+        "membership_tier": pricing["membership_tier"],
+        "membership_discount_rate": pricing["membership_discount_rate"],
+        "membership_discount": pricing["membership_discount"],
+        "redeem_points": pricing["redeem_points"],
+        "redemption_discount": pricing["redemption_discount"],
+        "total_discount": pricing["total_discount"],
+        "amount": pricing["final_price"],
         "payment_status": payment_status,
         "payment_method": payment_method if payment_status == "Paid" else (payment_method or ""),
         "transaction_date": timestamp,
-        "notes": "Upfront payment recorded." if payment_status == "Paid" else "Awaiting completion/payment.",
+        "notes": "Upfront payment recorded (simulated)." if payment_status == "Paid" else "Awaiting completion/payment.",
     }
     transactions.append(transaction_record)
 
@@ -349,8 +430,10 @@ def complete_rental(
     payment_status: str = "Paid",
     payment_method: str = "UPI",
     payment_notes: str = "",
+    customers: list[dict[str, Any]] | None = None,
+    rewards_ledger: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Complete a rental, update its transaction record, and release the bike if appropriate."""
+    """Complete a rental, update its transaction record, settle rewards if Paid, and release the bike."""
     booking = find_booking_by_id(bookings, booking_id)
     if booking is None:
         raise ValueError(f"Booking '{booking_id}' was not found.")
@@ -370,6 +453,7 @@ def complete_rental(
     timestamp = now_str()
     booking["status"] = "Completed"
     booking["updated_at"] = timestamp
+    final_amount = round(float(booking.get("final_price", booking["estimated_charge"])), 2)
 
     tx = find_transaction_by_booking_id(transactions, booking["booking_id"])
     if tx is None:
@@ -378,7 +462,14 @@ def complete_rental(
             "booking_id": booking["booking_id"],
             "customer_id": booking["customer_id"],
             "bike_id": booking["bike_id"],
-            "amount": float(booking["estimated_charge"]),
+            "base_charge": round(float(booking.get("base_charge", final_amount)), 2),
+            "membership_tier": booking.get("membership_tier", "Bronze"),
+            "membership_discount_rate": float(booking.get("membership_discount_rate", 0.0)),
+            "membership_discount": round(float(booking.get("membership_discount", 0.0)), 2),
+            "redeem_points": int(booking.get("redeem_points", 0)),
+            "redemption_discount": round(float(booking.get("redemption_discount", 0.0)), 2),
+            "total_discount": round(float(booking.get("total_discount", 0.0)), 2),
+            "amount": final_amount,
             "payment_status": payment_status,
             "payment_method": payment_method,
             "transaction_date": timestamp,
@@ -386,11 +477,23 @@ def complete_rental(
         }
         transactions.append(tx)
     else:
-        tx["amount"] = round(float(booking["estimated_charge"]), 2)
+        tx["amount"] = final_amount
         tx["payment_status"] = payment_status
         tx["payment_method"] = payment_method
         tx["transaction_date"] = timestamp
         tx["notes"] = payment_notes.strip() or f"Rental completed ({payment_status})."
+
+    # Settle rewards, redemption deduction, and automatic tier upgrade when Paid.
+    if payment_status == "Paid" and customers is not None and rewards_ledger is not None:
+        cust = find_customer_by_id(customers, booking["customer_id"])
+        if cust is not None:
+            reward_summary = process_completed_paid_rewards(
+                customer=cust,
+                booking=booking,
+                transaction=tx,
+                rewards_ledger=rewards_ledger,
+            )
+            booking["rewards_summary"] = reward_summary
 
     sync_bike_status(bikes, booking["bike_id"], bookings)
     return booking, tx
