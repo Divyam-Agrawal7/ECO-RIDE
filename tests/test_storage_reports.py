@@ -30,6 +30,9 @@ def test_initialize_creates_all_four_files_without_overwriting(tmp_path: Path) -
         "rewards.json",
         "stations.json",
         "users.json",
+        "reviews.json",
+        "extensions.json",
+        "green_impact.json",
     }
 
     # Save real data, then call initialize again -> must NOT overwrite.

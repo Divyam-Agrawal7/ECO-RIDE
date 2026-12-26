@@ -24,7 +24,7 @@ from modules.constants import (
 
 
 def get_default_config() -> dict[str, Any]:
-    """Return the default EcoRide rewards & discount policy."""
+    """Return the default EcoRide rewards, discount, late-fee, trip, and carbon policy."""
     return {
         "points_rupee_divisor": int(POINTS_RUPEE_DIVISOR),
         "redeem_points_unit": int(REWARD_REDEEM_POINTS_UNIT),
@@ -33,6 +33,27 @@ def get_default_config() -> dict[str, Any]:
         "max_redemption_points": int(MAX_REDEMPTION_POINTS),
         "max_combined_discount_rate": float(MAX_COMBINED_DISCOUNT_RATE),
         "membership_tiers": [dict(t) for t in MEMBERSHIP_TIERS],
+        # Feature 1: Late-return & extension policy
+        "extensions_enabled": True,
+        "turnaround_buffer_minutes": 15,
+        "late_grace_period_minutes": 10,
+        "late_billing_interval_minutes": 15,
+        "late_fee_per_interval": 20.0,
+        "late_initial_flat_fee": 0.0,
+        "late_max_fee": 500.0,
+        # Feature 3: Trip cost & battery estimator defaults
+        "petrol_cab_base_fare": 50.0,
+        "petrol_cab_per_km": 18.0,
+        "petrol_cab_min_fare": 80.0,
+        "battery_safety_reserve_pct": 15.0,
+        "default_battery_capacity_kwh": 2.9,
+        "default_energy_kwh_per_km": 0.032,
+        # Feature 4: Environmental impact baseline factors (methodology v1)
+        "carbon_methodology_version": "v1-simplified-ev-vs-petrol-car",
+        "petrol_car_kg_co2_per_km": 0.171,
+        "grid_kg_co2_per_kwh": 0.70,
+        # Feature 5: Weather cache refresh interval
+        "weather_cache_ttl_seconds": 600,
     }
 
 
@@ -72,7 +93,8 @@ def validate_config(cfg: dict[str, Any]) -> dict[str, Any]:
         last_min = min_r
         cleaned_tiers.append({"tier": name, "min_rentals": min_r, "discount_rate": round(rate, 4)})
 
-    return {
+    defaults = get_default_config()
+    out: dict[str, Any] = {
         "points_rupee_divisor": div,
         "redeem_points_unit": r_pts,
         "redeem_rupees_unit": round(r_rs, 2),
@@ -80,7 +102,25 @@ def validate_config(cfg: dict[str, Any]) -> dict[str, Any]:
         "max_redemption_points": max_pts,
         "max_combined_discount_rate": round(cap, 4),
         "membership_tiers": cleaned_tiers,
+        "extensions_enabled": bool(cfg.get("extensions_enabled", defaults["extensions_enabled"])),
+        "turnaround_buffer_minutes": max(0, int(cfg.get("turnaround_buffer_minutes", defaults["turnaround_buffer_minutes"]))),
+        "late_grace_period_minutes": max(0, int(cfg.get("late_grace_period_minutes", defaults["late_grace_period_minutes"]))),
+        "late_billing_interval_minutes": max(1, int(cfg.get("late_billing_interval_minutes", defaults["late_billing_interval_minutes"]))),
+        "late_fee_per_interval": round(max(0.0, float(cfg.get("late_fee_per_interval", defaults["late_fee_per_interval"]))), 2),
+        "late_initial_flat_fee": round(max(0.0, float(cfg.get("late_initial_flat_fee", defaults["late_initial_flat_fee"]))), 2),
+        "late_max_fee": round(max(0.0, float(cfg.get("late_max_fee", defaults["late_max_fee"]))), 2),
+        "petrol_cab_base_fare": round(max(0.0, float(cfg.get("petrol_cab_base_fare", defaults["petrol_cab_base_fare"]))), 2),
+        "petrol_cab_per_km": round(max(0.0, float(cfg.get("petrol_cab_per_km", defaults["petrol_cab_per_km"]))), 2),
+        "petrol_cab_min_fare": round(max(0.0, float(cfg.get("petrol_cab_min_fare", defaults["petrol_cab_min_fare"]))), 2),
+        "battery_safety_reserve_pct": round(min(50.0, max(0.0, float(cfg.get("battery_safety_reserve_pct", defaults["battery_safety_reserve_pct"])))), 2),
+        "default_battery_capacity_kwh": round(max(0.2, float(cfg.get("default_battery_capacity_kwh", defaults["default_battery_capacity_kwh"]))), 3),
+        "default_energy_kwh_per_km": round(max(0.005, float(cfg.get("default_energy_kwh_per_km", defaults["default_energy_kwh_per_km"]))), 4),
+        "carbon_methodology_version": str(cfg.get("carbon_methodology_version", defaults["carbon_methodology_version"])),
+        "petrol_car_kg_co2_per_km": round(max(0.0, float(cfg.get("petrol_car_kg_co2_per_km", defaults["petrol_car_kg_co2_per_km"]))), 4),
+        "grid_kg_co2_per_kwh": round(max(0.0, float(cfg.get("grid_kg_co2_per_kwh", defaults["grid_kg_co2_per_kwh"]))), 4),
+        "weather_cache_ttl_seconds": max(60, int(cfg.get("weather_cache_ttl_seconds", defaults["weather_cache_ttl_seconds"]))),
     }
+    return out
 
 
 def load_config(path: Path | None = None) -> dict[str, Any]:

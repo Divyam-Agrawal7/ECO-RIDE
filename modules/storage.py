@@ -30,6 +30,9 @@ from modules.constants import (
     BOOKINGS_FILE,
     CUSTOMERS_FILE,
     DATA_DIR,
+    EXTENSIONS_FILE,
+    GREEN_IMPACT_FILE,
+    REVIEWS_FILE,
     REWARDS_FILE,
     STATIONS_FILE,
     TRANSACTIONS_FILE,
@@ -55,6 +58,9 @@ def get_data_paths(data_dir: Path | str | None = None) -> dict[str, Path]:
         "rewards": base / REWARDS_FILE.name,
         "stations": base / STATIONS_FILE.name,
         "users": base / USERS_FILE.name,
+        "reviews": base / REVIEWS_FILE.name,
+        "extensions": base / EXTENSIONS_FILE.name,
+        "green_impact": base / GREEN_IMPACT_FILE.name,
     }
 
 
@@ -105,7 +111,7 @@ def initialize_data_files(data_dir: Path | str | None = None) -> list[str]:
         created.append(paths["bikes"].name)
 
     # Initialize JSON files with empty lists if missing.
-    for key in ("customers", "bookings", "transactions", "rewards", "stations", "users"):
+    for key in ("customers", "bookings", "transactions", "rewards", "stations", "users", "reviews", "extensions", "green_impact"):
         if not paths[key].exists():
             _atomic_write_text(paths[key], "[]\n")
             created.append(paths[key].name)
@@ -417,6 +423,60 @@ def save_users(
     return _save_json_list(paths["users"], users)
 
 
+def load_reviews(data_dir: Path | str | None = None) -> tuple[list[dict[str, Any]], list[str]]:
+    """Load bike ratings & reviews from ``reviews.json``."""
+    paths = get_data_paths(data_dir)
+    initialize_data_files(data_dir)
+    return _load_json_list(
+        paths["reviews"],
+        required_keys=("review_id", "booking_id", "bike_id", "customer_id", "rating"),
+        id_key="review_id",
+    )
+
+
+def save_reviews(reviews: list[dict[str, Any]], data_dir: Path | str | None = None) -> Path:
+    """Save bike ratings & reviews to ``reviews.json``."""
+    paths = get_data_paths(data_dir)
+    initialize_data_files(data_dir)
+    return _save_json_list(paths["reviews"], reviews)
+
+
+def load_extensions(data_dir: Path | str | None = None) -> tuple[list[dict[str, Any]], list[str]]:
+    """Load rental extension audit log entries from ``extensions.json``."""
+    paths = get_data_paths(data_dir)
+    initialize_data_files(data_dir)
+    return _load_json_list(
+        paths["extensions"],
+        required_keys=("extension_id", "booking_id", "bike_id", "extension_minutes"),
+        id_key="extension_id",
+    )
+
+
+def save_extensions(extensions: list[dict[str, Any]], data_dir: Path | str | None = None) -> Path:
+    """Save rental extension audit log entries to ``extensions.json``."""
+    paths = get_data_paths(data_dir)
+    initialize_data_files(data_dir)
+    return _save_json_list(paths["extensions"], extensions)
+
+
+def load_green_impact(data_dir: Path | str | None = None) -> tuple[list[dict[str, Any]], list[str]]:
+    """Load carbon footprint impact entries from ``green_impact.json``."""
+    paths = get_data_paths(data_dir)
+    initialize_data_files(data_dir)
+    return _load_json_list(
+        paths["green_impact"],
+        required_keys=("impact_id", "booking_id", "customer_id", "bike_id"),
+        id_key="impact_id",
+    )
+
+
+def save_green_impact(entries: list[dict[str, Any]], data_dir: Path | str | None = None) -> Path:
+    """Save carbon footprint impact entries to ``green_impact.json``."""
+    paths = get_data_paths(data_dir)
+    initialize_data_files(data_dir)
+    return _save_json_list(paths["green_impact"], entries)
+
+
 def load_all_data(data_dir: Path | str | None = None) -> dict[str, Any]:
     """Load all EcoRide data files and return records plus collected warnings."""
     initialize_data_files(data_dir)
@@ -427,6 +487,9 @@ def load_all_data(data_dir: Path | str | None = None) -> dict[str, Any]:
     rewards, w_rewards = load_rewards(data_dir)
     stations, w_stations = load_stations(data_dir)
     users, w_users = load_users(data_dir)
+    reviews, w_reviews = load_reviews(data_dir)
+    extensions, w_ext = load_extensions(data_dir)
+    green_impact, w_green = load_green_impact(data_dir)
     return {
         "bikes": bikes,
         "customers": customers,
@@ -435,7 +498,13 @@ def load_all_data(data_dir: Path | str | None = None) -> dict[str, Any]:
         "rewards": rewards,
         "stations": stations,
         "users": users,
-        "warnings": w_bikes + w_customers + w_bookings + w_tx + w_rewards + w_stations + w_users,
+        "reviews": reviews,
+        "extensions": extensions,
+        "green_impact": green_impact,
+        "warnings": (
+            w_bikes + w_customers + w_bookings + w_tx + w_rewards
+            + w_stations + w_users + w_reviews + w_ext + w_green
+        ),
     }
 
 

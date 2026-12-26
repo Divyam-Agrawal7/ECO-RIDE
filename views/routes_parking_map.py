@@ -19,6 +19,7 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
+from modules.config_manager import load_config
 from modules.constants import DEFAULT_MAP_CENTER, DEFAULT_MAP_CITY, format_inr
 from modules.maps_service import (
     MapServiceError,
@@ -33,6 +34,7 @@ from modules.maps_service import (
     osm_geocode_address,
 )
 from modules.storage import StorageError, save_stations
+from modules.weather_estimator import estimate_trip_cost_and_battery, fetch_live_weather
 from views.styles import render_empty_state, render_page_header
 
 
@@ -199,11 +201,31 @@ def render_routes_parking_map(state: dict[str, Any]) -> None:
     tabs = st.tabs(
         [
             "🗺️ Live Map & Nearby Rentals",
+            "⚡ Trip Cost & Battery Estimator",
             "🆘 Emergency Showroom Drop-Off",
             "📍 Manage Stations & Showrooms",
             "⚙️ API Setup Guide",
         ]
     )
+
+    # Compact live Open-Meteo weather badge above the map
+    cfg = load_config()
+    w_lat, w_lng = DEFAULT_MAP_CENTER
+    if st.session_state.get("map_dest"):
+        w_lat = float(st.session_state["map_dest"]["lat"])
+        w_lng = float(st.session_state["map_dest"]["lng"])
+    try:
+        wx = fetch_live_weather(w_lat, w_lng, ttl_seconds=int(cfg.get("weather_cache_ttl_seconds", 600)))
+        stale_tag = " • *stale cache*" if wx.get("is_stale") else (" • *cached*" if wx.get("from_cache") else " • *live*")
+        st.info(
+            f"{wx['icon']} **{wx['temperature_c']}°C — {wx['condition']}** &nbsp;|&nbsp; "
+            f"💨 Wind: **{wx['wind_speed_kmh']} km/h** &nbsp;|&nbsp; "
+            f"💧 Rain: **{wx['precipitation_mm']} mm** &nbsp;|&nbsp; "
+            f"Updated: `{wx['updated_at']}`{stale_tag}"
+            + (f"\n\n{wx['advisory']}" if wx.get("advisory") else "")
+        )
+    except RuntimeError as exc:
+        st.caption(f"🌡️ Live weather unavailable right now: {exc}")
 
     # TAB 1: LIVE MAP, AVAILABLE BIKES, ROUTES & PARKING
     with tabs[0]:
@@ -328,8 +350,63 @@ def render_routes_parking_map(state: dict[str, Any]) -> None:
                 hide_index=True,
             )
 
-    # TAB 2: EMERGENCY / UNSERVICEABLE BIKE DROP-OFF SHOWROOM FINDER
+    # TAB 2: TRIP COST, RANGE & BATTERY ESTIMATOR (uses real OSRM road distance when calculated)
     with tabs[1]:
+        st.markdown("#### ⚡ Trip Cost, Battery Range & Savings Estimator")
+        routes_existing = st.session_state.get("map_routes", [])
+        default_km = float(routes_existing[0]["distance_km"]) if routes_existing else 8.5
+        if routes_existing:
+            st.success(f"Using live road distance from your calculated route: **{default_km:.2f} km**.")
+        else:
+            st.info("Calculate a live route in **Live Map & Nearby Rentals** to populate actual OSRM road distance automatically, or enter a distance below to estimate.")
+
+        te1, te2, te3 = st.columns(3)
+        with te1:
+            trip_km = st.number_input("One-way Distance (km)", min_value=0.5, max_value=300.0, value=default_km, step=0.5, key="te_km")
+            round_trip = st.checkbox("Round Trip", value=False, key="te_rt")
+        with te2:
+            trip_hrs = st.number_input("Planned Rental Duration (hrs)", min_value=0.5, max_value=48.0, value=2.0, step=0.5, key="te_hrs")
+            sel_bike_est = st.selectbox(
+                "Bike for Estimate",
+                [f"{b['bike_id']} — {b['model']} ({format_inr(b['price_per_hour'])}/hr)" for b in bikes] or ["No bikes"],
+                key="te_bike",
+            )
+            est_rate = float(next((b["price_per_hour"] for b in bikes if sel_bike_est.startswith(b["bike_id"])), 100.0))
+        with te3:
+            bat_pct = st.slider("Current Battery Charge (%)", 5, 100, 75, key="te_bat")
+            bat_cap = st.number_input("Battery Capacity (kWh)", min_value=0.5, max_value=10.0, value=float(cfg["default_battery_capacity_kwh"]), step=0.1, key="te_cap")
+
+        est = estimate_trip_cost_and_battery(
+            route_distance_km=trip_km,
+            rental_duration_hours=trip_hrs,
+            hourly_rate=est_rate,
+            battery_capacity_kwh=bat_cap,
+            current_battery_pct=bat_pct,
+            energy_kwh_per_km=float(cfg["default_energy_kwh_per_km"]),
+            config=cfg,
+            round_trip=round_trip,
+        )
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("EV Rental Cost", format_inr(est["ev_rental_cost"]))
+        m2.metric("Est. Petrol Cab Cost", format_inr(est["estimated_petrol_cab_cost"]))
+        if est["ev_is_cheaper"]:
+            m3.metric("Estimated Savings", format_inr(est["estimated_savings"]))
+        else:
+            m3.metric("Est. Cost Difference", f"+{format_inr(abs(est['estimated_savings']))}", delta="EV higher for this trip", delta_color="inverse")
+        m4.metric("Est. CO₂ Saved", f"{est['estimated_co2_saved_kg']:.2f} kg")
+
+        b1, b2, b3 = st.columns(3)
+        b1.metric("Est. Available Range", f"{est['estimated_range_km']:.1f} km")
+        b2.metric("Trip Distance", f"{est['effective_distance_km']:.1f} km")
+        b3.metric("Recommended Start Charge", f"{est['recommended_start_charge_pct']:.0f}%")
+
+        if est["trip_feasible"]:
+            st.success(f"✅ **Trip Feasible** — Available energy ({est['available_energy_kwh']} kWh) covers required ({est['required_trip_energy_kwh']} kWh). *Assumptions: {est['cab_assumptions']}.*")
+        else:
+            st.error(f"⛔ **Insufficient Battery** — Need {est['required_trip_energy_kwh']} kWh but only {est['available_energy_kwh']} kWh available. Choose a bike with higher charge or a shorter route.")
+
+    # TAB 3: EMERGENCY / UNSERVICEABLE BIKE DROP-OFF SHOWROOM FINDER
+    with tabs[2]:
         st.markdown("#### 🆘 Bike Breakdown / Emergency Drop-Off Showroom Finder")
         st.write("If your bike becomes unserviceable or you face an emergency, enter your current coordinates below to find the **nearest authorized showroom** where you can safely leave the bike.")
 
@@ -363,8 +440,8 @@ def render_routes_parking_map(state: dict[str, Any]) -> None:
                 hide_index=True,
             )
 
-    # TAB 3: MANAGE STATIONS & SHOWROOMS
-    with tabs[2]:
+    # TAB 4: MANAGE STATIONS & SHOWROOMS
+    with tabs[3]:
         st.markdown("#### Add Rental Hub or Emergency Drop-Off Showroom (`data/stations.json`)")
         with st.form("add_station_form", clear_on_submit=True):
             c1, c2 = st.columns(2)
@@ -406,8 +483,8 @@ def render_routes_parking_map(state: dict[str, Any]) -> None:
         if stations:
             st.dataframe(pd.DataFrame(stations), width="stretch", hide_index=True)
 
-    # TAB 4: API SETUP GUIDE
-    with tabs[3]:
+    # TAB 5: API SETUP GUIDE
+    with tabs[4]:
         st.markdown("#### Google Maps Platform API Setup (Optional for Live Routing & Parking)")
         st.markdown(
             """

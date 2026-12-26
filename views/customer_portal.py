@@ -22,7 +22,10 @@ from modules.constants import (
     PAYMENT_METHODS,
     format_inr,
 )
+from modules.config_manager import load_config
 from modules.customers import find_customer_by_id, update_customer
+from modules.extensions_fees import check_extension_availability, extend_active_rental
+from modules.green_impact import get_customer_green_impact, get_green_rider_leaderboard
 from modules.rentals import (
     calculate_dynamic_rate,
     calculate_end_time,
@@ -31,6 +34,11 @@ from modules.rentals import (
     create_booking,
     generate_next_id,
     get_enriched_bookings,
+)
+from modules.reviews import (
+    get_all_bike_rating_summaries,
+    render_stars,
+    submit_or_update_review,
 )
 from modules.rewards import (
     calculate_booking_pricing,
@@ -44,6 +52,8 @@ from modules.storage import (
     save_bikes,
     save_bookings,
     save_customers,
+    save_extensions,
+    save_reviews,
     save_transactions,
     save_users,
 )
@@ -160,13 +170,19 @@ def _render_explore_bikes(state: dict[str, Any], customer: dict[str, Any]) -> No
         return
 
     tier_rate = get_tier_discount_rate(customer["membership_tier"])
+    rating_map = get_all_bike_rating_summaries(state.get("reviews", []))
     cols = st.columns(3)
     for idx, bike in enumerate(items):
         with cols[idx % 3]:
             dyn = calculate_dynamic_rate(float(bike["price_per_hour"]), bikes)
+            r_info = rating_map.get(str(bike["bike_id"]).strip().lower())
             with st.container(border=True):
                 st.markdown(f"**{bike['model']}** `{bike['bike_id']}`")
                 st.markdown(f"{bike['category']} &nbsp; {status_badge_html(bike['status'])}", unsafe_allow_html=True)
+                if r_info:
+                    st.caption(f"{render_stars(r_info['average_rating'])} **{r_info['average_rating']:.1f}** ({r_info['count']} review{'s' if r_info['count'] != 1 else ''})")
+                else:
+                    st.caption("No reviews yet")
                 st.markdown(f"### {format_inr(dyn['adjusted_rate'])}/hr")
                 if tier_rate > 0:
                     st.caption(f"🎁 Eligible for **{int(tier_rate * 100)}% {customer['membership_tier']}** discount")
@@ -335,6 +351,40 @@ def _render_my_bookings(state: dict[str, Any], session_user: dict[str, Any], cus
 
     cancellable = [r for r in mine if r["booking_status"] in ("Confirmed", "Active")]
     if cancellable:
+        cfg = load_config()
+        with st.container(border=True):
+            st.markdown("#### ⏱️ Extend an Active / Upcoming Rental")
+            ext_sel = st.selectbox(
+                "Select Rental to Extend",
+                [f"{r['booking_id']} — {r['bike_model']} (returns {r['end_time']})" for r in cancellable],
+                key="cust_ext_sel",
+            )
+            ext_bid = ext_sel.split(" — ")[0]
+            ext_row = next(r for r in cancellable if r["booking_id"] == ext_bid)
+            ext_opts = {"15 minutes": 15, "30 minutes": 30, "1 hour": 60, "2 hours": 120}
+            ext_choice = st.selectbox("Extension Duration", list(ext_opts.keys()), key="cust_ext_dur")
+            ext_mins = ext_opts[ext_choice]
+            bkg_obj = next(b for b in state["bookings"] if b["booking_id"] == ext_bid)
+            chk = check_extension_availability(bkg_obj, state["bookings"], ext_mins, int(cfg["turnaround_buffer_minutes"]))
+            add_cost = round(float(ext_row["hourly_rate"]) * (ext_mins / 60.0), 2)
+            if chk["available"]:
+                st.success(f"Available! New return: **{chk['new_end_time']}** | Additional cost: **{format_inr(add_cost)}** | Revised total: **{format_inr(float(ext_row['estimated_charge']) + add_cost)}**")
+                if st.button("Confirm Extension", type="primary", key="cust_ext_go"):
+                    try:
+                        entry = extend_active_rental(
+                            state["bookings"], state["transactions"], state.setdefault("extensions", []),
+                            ext_bid, ext_mins, cfg, requested_by=customer["customer_id"],
+                        )
+                        save_bookings(state["bookings"])
+                        save_transactions(state["transactions"])
+                        save_extensions(state["extensions"])
+                        st.success(f"Extended **{ext_bid}** to **{entry['new_end_time']}** ({entry['extension_id']})!")
+                        st.rerun()
+                    except (ValueError, StorageError) as exc:
+                        st.error(str(exc))
+            else:
+                st.error(f"⛔ {chk['reason']} Max available extension: **{chk['max_available_minutes']} mins**.")
+
         with st.container(border=True):
             st.markdown("#### Cancel an Eligible Booking")
             sel = st.selectbox("Select Booking", [f"{r['booking_id']} — {r['bike_model']} ({r['start_time']})" for r in cancellable])
@@ -350,6 +400,28 @@ def _render_my_bookings(state: dict[str, Any], session_user: dict[str, Any], cus
                     st.rerun()
                 except (ValueError, StorageError) as exc:
                     st.error(str(exc))
+
+    completed_mine = [r for r in mine if r["booking_status"] == "Completed"]
+    if completed_mine:
+        with st.container(border=True):
+            st.markdown("#### ⭐ Rate This Bike (Completed Rentals)")
+            r_sel = st.selectbox(
+                "Select Completed Rental",
+                [f"{r['booking_id']} — {r['bike_model']} ({r['start_time']})" for r in completed_mine],
+                key="cust_rev_sel",
+            )
+            r_bid = r_sel.split(" — ")[0]
+            with st.form("cust_review_form"):
+                stars = st.slider("Star Rating (1 = Poor, 5 = Excellent)", 1, 5, 5)
+                comment = st.text_area("Short Review (max 500 chars)", max_chars=500, placeholder="Share your ride experience...")
+                if st.form_submit_button("Submit Review", type="primary"):
+                    try:
+                        submit_or_update_review(state.setdefault("reviews", []), state["bookings"], customer["customer_id"], r_bid, stars, comment)
+                        save_reviews(state["reviews"])
+                        st.success("Thank you! Your verified review has been saved.")
+                        st.rerun()
+                    except (ValueError, StorageError) as exc:
+                        st.error(str(exc))
 
 
 def _render_customer_rewards(state: dict[str, Any], session_user: dict[str, Any], customer: dict[str, Any]) -> None:
@@ -424,9 +496,36 @@ def _render_customer_profile(state: dict[str, Any], session_user: dict[str, Any]
                     st.error(str(exc))
 
 
+def _render_green_impact(state: dict[str, Any], customer: dict[str, Any]) -> None:
+    render_page_header(
+        "Green Impact & Eco Leaderboard",
+        "Track estimated CO₂ savings from your completed electric-bike trips and top eco riders.",
+        icon="🌱",
+    )
+    green_log = state.get("green_impact", [])
+    imp = get_customer_green_impact(green_log, customer["customer_id"])
+    k1, k2, k3, k4 = st.columns(4)
+    with k1:
+        render_kpi_card("Lifetime CO₂ Saved", f"{imp['total_co2_saved_kg']:.2f} kg", "Estimated vs petrol car", "🌍")
+    with k2:
+        render_kpi_card("This Month", f"{imp['monthly_co2_saved_kg']:.2f} kg", "Net operational CO₂", "📅")
+    with k3:
+        render_kpi_card("Eco Distance", f"{imp['total_distance_km']:.1f} km", f"{imp['completed_eco_trips']} completed trips", "⚡")
+    with k4:
+        render_kpi_card("Milestone Badge", imp["badge"], "Keep riding electric!", "🏅")
+
+    st.markdown("#### 🏆 Green Rider Leaderboard (Privacy-Safe)")
+    period = st.selectbox("Filter Period", ["all_time", "monthly", "weekly"], format_func=lambda x: x.replace("_", " ").title())
+    lb = get_green_rider_leaderboard(green_log, state["customers"], period=period)
+    if lb.empty:
+        render_empty_state("No Green Impact Records Yet", "Completed electric-bike trips will populate this leaderboard.", "🌱")
+    else:
+        st.dataframe(lb, width="stretch", hide_index=True)
+
+
 def render_customer_portal(state: dict[str, Any], session_user: dict[str, Any]) -> None:
     """Main router for the authenticated Customer Portal."""
-    nav_items = ["Home", "Explore Bikes", "Book Your Ride", "My Bookings", "Rewards", "Routes & Parking", "Profile"]
+    nav_items = ["Home", "Explore Bikes", "Book Your Ride", "My Bookings", "Rewards", "Green Impact", "Routes & Parking", "Profile"]
     if "cust_nav" not in st.session_state or st.session_state["cust_nav"] not in nav_items:
         st.session_state["cust_nav"] = "Home"
 
@@ -457,6 +556,8 @@ def render_customer_portal(state: dict[str, Any], session_user: dict[str, Any]) 
         _render_my_bookings(state, session_user, customer)
     elif selected == "Rewards":
         _render_customer_rewards(state, session_user, customer)
+    elif selected == "Green Impact":
+        _render_green_impact(state, customer)
     elif selected == "Routes & Parking":
         render_routes_parking_map(state)
     elif selected == "Profile":

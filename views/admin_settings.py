@@ -14,7 +14,9 @@ from modules.auth import (
     set_user_active_status,
 )
 from modules.config_manager import load_config, save_config
-from modules.storage import StorageError, save_users
+from modules.green_impact import get_fleet_green_impact
+from modules.reviews import moderate_review
+from modules.storage import StorageError, save_reviews, save_users
 from views.styles import render_page_header
 
 
@@ -28,7 +30,15 @@ def render_admin_settings(state: dict[str, Any], session_user: dict[str, Any]) -
         icon="⚙️",
     )
 
-    tabs = st.tabs(["🎁 Rewards & Discount Rules", "🔐 User Accounts"])
+    tabs = st.tabs(
+        [
+            "🎁 Rewards & Discount Rules",
+            "⏱️ Late-Fee & Extension Policy",
+            "⭐ Review Moderation",
+            "🌱 Fleet Green Impact",
+            "🔐 User Accounts",
+        ]
+    )
 
     with tabs[0]:
         cfg = load_config()
@@ -61,6 +71,69 @@ def render_admin_settings(state: dict[str, Any], session_user: dict[str, Any]) -
                     st.error(str(exc))
 
     with tabs[1]:
+        cfg = load_config()
+        st.markdown("#### Rental Extension & Late-Return Fee Policy")
+        with st.form("admin_late_fee_form"):
+            lc1, lc2 = st.columns(2)
+            with lc1:
+                ext_en = st.checkbox("Enable Active Rental Extensions", value=bool(cfg["extensions_enabled"]))
+                buf = st.number_input("Turnaround Buffer (minutes)", min_value=0, max_value=120, value=int(cfg["turnaround_buffer_minutes"]))
+                grace = st.number_input("Grace Period (minutes)", min_value=0, max_value=60, value=int(cfg["late_grace_period_minutes"]))
+            with lc2:
+                interval = st.number_input("Billing Interval (minutes)", min_value=1, max_value=60, value=int(cfg["late_billing_interval_minutes"]))
+                fee_int = st.number_input("Late Fee per Interval (INR)", min_value=0.0, value=float(cfg["late_fee_per_interval"]))
+                max_fee = st.number_input("Maximum Late Fee (INR)", min_value=0.0, value=float(cfg["late_max_fee"]))
+            if st.form_submit_button("💾 Save Late-Fee Policy", type="primary"):
+                try:
+                    updated = {
+                        **cfg,
+                        "extensions_enabled": bool(ext_en),
+                        "turnaround_buffer_minutes": int(buf),
+                        "late_grace_period_minutes": int(grace),
+                        "late_billing_interval_minutes": int(interval),
+                        "late_fee_per_interval": float(fee_int),
+                        "late_max_fee": float(max_fee),
+                    }
+                    save_config(updated)
+                    st.success("Saved extension & late-return fee policy.")
+                except ValueError as exc:
+                    st.error(str(exc))
+
+    with tabs[2]:
+        reviews = state.get("reviews", [])
+        st.markdown("#### Bike Review Moderation")
+        if not reviews:
+            st.info("No customer reviews submitted yet.")
+        else:
+            st.dataframe(pd.DataFrame(reviews), width="stretch", hide_index=True)
+            rsel = st.selectbox("Select Review", [f"{r['review_id']} — {r['bike_id']} ({r['rating']}★, {r['status']})" for r in reviews])
+            rid = rsel.split(" — ")[0]
+            mc1, mc2 = st.columns(2)
+            if mc1.button("✅ Approve Review", width="stretch"):
+                moderate_review(reviews, rid, "approved")
+                save_reviews(reviews)
+                st.success(f"Approved {rid}.")
+                st.rerun()
+            if mc2.button("🙈 Hide Review", width="stretch"):
+                moderate_review(reviews, rid, "hidden")
+                save_reviews(reviews)
+                st.warning(f"Hidden {rid}.")
+                st.rerun()
+
+    with tabs[3]:
+        st.markdown("#### Fleet Green Impact Summary")
+        fg = get_fleet_green_impact(state.get("green_impact", []))
+        g1, g2, g3, g4 = st.columns(4)
+        g1.metric("Total Fleet km", f"{fg['total_km']:.1f} km")
+        g2.metric("Completed Eco-Trips", fg["total_eco_trips"])
+        g3.metric("Net CO₂ Saved", f"{fg['total_net_co2_saved_kg']:.2f} kg")
+        g4.metric("Avg CO₂ / Trip", f"{fg['avg_co2_per_trip_kg']:.2f} kg")
+        if not fg["monthly_df"].empty:
+            st.dataframe(fg["monthly_df"], width="stretch", hide_index=True)
+        else:
+            st.info("No completed eco-impact records recorded yet.")
+
+    with tabs[4]:
         users = state.get("users", [])
         if not users:
             st.info("No registered login accounts yet.")

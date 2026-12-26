@@ -23398,5 +23398,41 @@
     "payment_method": "Demo Card",
     "transaction_date": "2026-11-20 04:00",
     "notes": "Simulated demo transaction"
+  },
+  {
+    "transaction_id": "TXN-1001",
+    "booking_id": "BKG-1001",
+    "customer_id": "ERC00160",
+    "bike_id": "ERB0001",
+    "base_charge": 136.0,
+    "membership_tier": "Gold",
+    "membership_discount_rate": 0.1,
+    "membership_discount": 13.6,
+    "redeem_points": 0,
+    "redemption_discount": 0.0,
+    "total_discount": 13.6,
+    "amount": 122.4,
+    "payment_status": "Pending",
+    "payment_method": "UPI",
+    "transaction_date": "2026-12-26 17:26",
+    "notes": "Awaiting completion/payment."
+  },
+  {
+    "transaction_id": "TXN-1002",
+    "booking_id": "BKG-1002",
+    "customer_id": "ERC00160",
+    "bike_id": "ERB0001",
+    "base_charge": 272.0,
+    "membership_tier": "Gold",
+    "membership_discount_rate": 0.1,
+    "membership_discount": 27.2,
+    "redeem_points": 0,
+    "redemption_discount": 0.0,
+    "total_discount": 27.2,
+    "amount": 244.8,
+    "payment_status": "Pending",
+    "payment_method": "UPI",
+    "transaction_date": "2026-12-26 17:27",
+    "notes": "Awaiting completion/payment."
   }
 ]

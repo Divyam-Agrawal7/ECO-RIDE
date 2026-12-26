@@ -1,5 +1,5 @@
 bike_id,model,category,price_per_hour,status
-ERB0001,Bajaj Avenger 160,Motorbike,160.00,Available
+ERB0001,Bajaj Avenger 160,Motorbike,160.00,Booked
 ERB0002,Bajaj Pulsar N160,Motorbike,150.00,Available
 ERB0003,Hero Xpulse 200,Motorbike,175.00,Available
 ERB0004,TVS Apache RTR 160,Motorbike,155.00,Available
