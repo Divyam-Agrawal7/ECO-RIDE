@@ -2,7 +2,7 @@
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit%20Cloud-18181B?style=for-the-badge&logo=streamlit)](https://eco-ride-8urw3zjeypdg8azqgc3eapp.streamlit.app/)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/Pytest-31%20Passed-10B981?style=for-the-badge&logo=pytest&logoColor=white)](#testing)
+[![Tests](https://img.shields.io/badge/Pytest-36%20Passed-10B981?style=for-the-badge&logo=pytest&logoColor=white)](#testing)
 
 **EcoRide** is a full-featured **motorbike & scooter rental and transportation management platform** built with **Python**, **Streamlit**, **Pandas**, **Plotly**, and **OpenStreetMap / Overpass / OSRM**. It features **completely separated Customer and Admin portals**, **salted PBKDF2 authentication & RBAC**, **dynamic Surge & Happy Hour pricing**, **loyalty rewards & membership tiers**, and a **real-time interactive map** with **EV charging stations**, **nearby parking**, and **emergency drop-off showrooms**.
 
@@ -77,7 +77,28 @@ Pre-loaded with a consistent synthetic **5,000-record** dataset (Bengaluru hubs)
 
 *(Metrics: Gross Charges `₹9,06,010.00` • Discounts Granted `₹29,817.78` • Net Realised Revenue `₹8,76,192.22` • `88,802` pts earned • `36,700` pts redeemed.)*
 
-### 6. Custom Branding & UI
+### 6. Active Rental Extensions & Late-Return Fee Calculator (`modules/extensions_fees.py`)
+- **Extend Rental:** Customers can extend active/upcoming bookings (`15m`, `30m`, `1h`, `2h`) with real-time conflict checking, turnaround buffer enforcement (`15 min`), max-available-extension suggestions, and thread-safe atomic commits (`_EXTENSION_LOCK`) logged to `data/extensions.json`.
+- **Late-Return Fee Engine:** Configurable grace period (`10 min`), billing interval (`15 min`), fee per interval (`₹20`), optional flat initial fee, and max cap (`₹500`), rounding partial intervals upward (`17:00` scheduled, `10m` grace, `17:36` actual → `26m` → `2 × ₹20 = ₹40`). Idempotent processing prevents duplicate charges.
+
+### 7. Bike Ratings, Customer Reviews & Moderation (`modules/reviews.py`)
+- **Verified Reviews:** Only authenticated customers with a genuinely **Completed** booking for that bike can submit a 1–5 star rating and HTML-sanitized review (`≤ 500` chars). Duplicate submissions update the customer's own review cleanly.
+- **Explore Bikes Integration:** Displays real aggregated average ratings (rounded to 1 decimal) and review counts (or `"No reviews yet"`), excluding hidden reviews.
+- **Admin Moderation:** Approve or hide reviews in **Admin Settings → Review Moderation** without deleting original rating history.
+
+### 8. Trip Cost, Battery Range & Savings Estimator (`modules/weather_estimator.py`)
+- Integrated into **Routes & Parking → ⚡ Trip Cost & Battery Estimator**, reusing live **OSRM** road distances when calculated.
+- Compares EV rental cost against a disclosed petrol cab fare estimate, calculates available battery range (`kWh`), round-trip energy requirement, recommended starting charge with `15%` safety reserve, and estimated CO₂ saved.
+
+### 9. Carbon Footprint Tracker & Privacy-Safe Leaderboard (`modules/green_impact.py`)
+- Tracks lifetime & monthly net operational CO₂ saved, eco kilometres, completed trips, and milestone badges (`Eco Starter` → `Eco Champion`) stored auditable per booking in `data/green_impact.json`.
+- **Green Rider Leaderboard:** Weekly / Monthly / All-Time filters using privacy-safe aliases (`Aarav S.`) — never exposes emails or phone numbers.
+- **Admin Fleet View:** Total fleet km, completed eco-trips, net CO₂ saved, avg CO₂/trip, and monthly trend table.
+
+### 10. Live Open-Meteo Weather Badge on the Map (`modules/weather_estimator.py`)
+- Free, **no-API-key** **Open-Meteo API** integration showing live temperature (`°C`), condition icon/label (WMO codes), wind speed (`km/h`), precipitation (`mm`), update timestamp, TTL caching (`600s`), stale-cache indicator, and contextual rider safety advisories for rain/thunderstorms/strong wind.
+
+### 11. Custom Branding & UI
 - Custom transparent **ECO RIDE** sprocket emblem (`assets/brand_logo_blended.png`) + gritty **greasy garage wall** texture (`assets/garage_bg.png`).
 - **Cloud Gray & Charcoal Black** monochrome UI paired with **vibrant, colorful Plotly charts** (Electric Blue, Emerald, Amber, Coral Red, Violet, Cyan).
 
@@ -103,6 +124,10 @@ EcoRide/
 │   ├── customers.py              # Customer validation, search & rental history
 │   ├── rentals.py                # Dynamic pricing, overlap checks, lifecycle & payments
 │   ├── rewards.py                # Points engine, tiers, redemption & ledger
+│   ├── extensions_fees.py        # Active rental extensions & late-return fees
+│   ├── reviews.py                # Bike ratings, sanitized reviews & moderation
+│   ├── weather_estimator.py      # Open-Meteo weather & trip/battery estimator
+│   ├── green_impact.py           # Carbon footprint tracker & eco leaderboard
 │   ├── maps_service.py           # OpenStreetMap / Overpass / OSRM + Google Maps APIs
 │   ├── analytics.py              # KPIs, rankings, discounts, rewards & monthly trends
 │   ├── storage.py                # Atomic CSV/JSON persistence & error recovery
@@ -126,7 +151,7 @@ EcoRide/
 │   ├── create_admin.py           # CLI helper to create initial admin account
 │   ├── generate_pdf.py           # Generates docs/EcoRide_App_Working_Guide.pdf
 │   └── generate_code_walkthrough_pdf.py
-├── tests/                        # 31 automated pytest unit tests
+├── tests/                        # 36 automated pytest unit tests
 └── docs/
     ├── EcoRide_App_Working_Guide.pdf
     ├── EcoRide_Code_Explanation_Guide.pdf
@@ -171,7 +196,7 @@ The app opens at `http://localhost:8501`.
 
 ## Testing
 
-Run the complete automated test suite (**31 tests**, offline-safe with mocked external APIs):
+Run the complete automated test suite (**36 tests**, offline-safe with mocked external APIs):
 
 ```bash
 pytest -v
@@ -182,6 +207,11 @@ Covers:
 - Bike CRUD, duplicate rejection, case-insensitive search, booking-safety locks
 - Dynamic Surge & Happy Hour pricing (`1.2×`, `0.85×`, `1.0×`)
 - Half-open interval overlap detection (`start1 < end2 and start2 < end1`)
+- Active rental extensions, turnaround buffer, late-return fees & idempotency
+- Bike ratings, completed-only ownership guard, HTML sanitization & moderation
+- Trip cost, battery range & round-trip safety reserve estimator
+- Carbon footprint tracking, auditability & privacy-safe leaderboard
+- Live Open-Meteo weather badge, WMO mapping, TTL cache & error fallback
 - Rewards points math, membership upgrades, 25% combined discount cap, idempotency & refunds
 - Geocoding, `TWO_WHEELER` routing, parking classification & API error handling
 - CSV/JSON initialization without overwriting, malformed JSON recovery & monthly exports
