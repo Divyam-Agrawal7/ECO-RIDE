@@ -2,7 +2,7 @@
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit%20Cloud-18181B?style=for-the-badge&logo=streamlit)](https://eco-ride-8urw3zjeypdg8azqgc3eapp.streamlit.app/)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/Pytest-36%20Passed-10B981?style=for-the-badge&logo=pytest&logoColor=white)](#testing)
+[![Tests](https://img.shields.io/badge/Pytest-44%20Passed-10B981?style=for-the-badge&logo=pytest&logoColor=white)](#testing)
 
 **EcoRide** is a full-featured **motorbike & scooter rental and transportation management platform** built with **Python**, **Streamlit**, **Pandas**, **Plotly**, and **OpenStreetMap / Overpass / OSRM**. It features **completely separated Customer and Admin portals**, **salted PBKDF2 authentication & RBAC**, **dynamic Surge & Happy Hour pricing**, **loyalty rewards & membership tiers**, and a **real-time interactive map** with **EV charging stations**, **nearby parking**, and **emergency drop-off showrooms**.
 
@@ -56,14 +56,18 @@ Automatically adjusts hourly rates using real-time fleet availability (`modules/
 - Points are deducted **only after payment confirmation**, never on cancellation, and restored once if a paid booking is refunded.
 - Full auditable ledger stored in `data/rewards.json` (`EARN`, `REDEEM`, `RESTORE`).
 
-### 4. Real-Time Two-Wheeler Routes, EV Charging & Emergency Map
-Powered by **free, zero-API-key OpenStreetMap APIs** (with automatic upgrade to Google Maps `TWO_WHEELER` APIs if `GOOGLE_MAPS_API_KEY` is configured):
-- **Live Interactive Map:** Leaflet/OpenStreetMap canvas displaying all rental hubs and **available motorbikes/scooters** from `data/bikes.csv`.
-- **Live Geocoding:** OpenStreetMap **Nominatim**.
-- **Real-Time EV Charging Stations:** **Overpass API** (`amenity=charging_station`) with yellow ⚡ markers and operator/hours table.
-- **Nearby Parking:** **Overpass API** (`amenity=parking`), honestly distinguishing `Two-Wheeler Parking` vs `General Parking` with availability disclaimer.
-- **Live Routing:** **OSRM** road-following route polylines, distance, and duration.
-- **🆘 Emergency / Unserviceable Bike Drop-Off Finder:** Ranks authorized emergency showrooms by real Haversine distance (km) from the rider's coordinates.
+### 4. Google Maps Platform + Route-Wide EV Charging, Fuel & Parking Finder (`modules/maps_service.py`)
+Powered by **Google Maps Platform** when `GOOGLE_MAPS_API_KEY` is configured, with **automatic, zero-crash fallback** to **free OpenStreetMap APIs** (no API key or billing required):
+- **Two-Wheeler Routing:** Uses **Google Routes API** (`travelMode: "TWO_WHEELER"`, turn-by-turn steps & waypoint `intermediates`) when configured, falling back seamlessly to **OSRM** road routing on missing/invalid keys, quota errors, or unsupported regions.
+- **Closest-First Location Autocomplete:** Google **Places API (New) Autocomplete** (or **Nominatim** fallback) displays matching addresses/landmarks sorted **closest → farthest** from your selected starting hub, with Haversine distance (`km`) shown directly in each option.
+- **Multi-Route Selector:** Automatically sorts OSRM/Google routes by shortest distance and **auto-selects Route 1 (`⭐ Shortest / Recommended`)**. Alternative routes appear as selectable choices above the map; switching routes refreshes all station markers along the newly selected corridor. *(Note: live crowd/traffic usage telemetry is not exposed by OSRM, so the shortest route is honestly labelled Shortest / Recommended.)*
+- **Full-Route EV Charging + Petrol/Diesel Discovery:** Samples the **entire** route geometry (beginning, middle, and destination) using balanced per-sample queries (`around` corridor default `5 km` each side, adjustable `1–10 km`). Computes true **perpendicular point-to-segment distance** from the route, distance travelled from origin, and remaining distance to destination — deduplicating by OSM/Places ID and ~30m proximity, and sorting strictly **origin → destination**.
+  - **Honest Fuel & EV Classification:** Labels **Diesel Fuel Stations** *only* when explicitly tagged `fuel:diesel=yes`; never fabricates live fuel prices, charger working status, or parking spot counts.
+  - **Route Coverage Summary:** Shows exact station counts across **Start / Middle / Near Destination** thirds of the route.
+  - **Interactive Actions:** Multi-category filter bar (**EV Charging**, **Petrol Pumps**, **Diesel Fuel Stations**), distinct color-coded map markers & legend, **Smart EV Battery Reachability Check** (applied *only* to EV chargers, never petrol/diesel pumps), one-click **🧭 Navigate (Google Maps)** links, and **➕ Add Stop to Route** (real waypoint rerouting).
+- **Nearby Parking & EV Radius Mode:** Preserves radius-based search (`amenity=parking` distinguishing `Two-Wheeler Parking` vs `General Parking`, plus nearby EV stations).
+- **🆘 Emergency / Unserviceable Bike Drop-Off Finder:** Ranks authorized emergency showrooms by real Haversine distance (km) from the rider's coordinates (works 100% offline/free).
+- **Active Provider Banner:** Always displays honestly whether **Google Maps Platform** or **OpenStreetMap / OSRM Fallback** is active.
 
 ### 5. Analytics, Reports & 5,000-Record Demo Dataset
 Pre-loaded with a consistent synthetic **5,000-record** dataset (Bengaluru hubs):
@@ -87,7 +91,7 @@ Pre-loaded with a consistent synthetic **5,000-record** dataset (Bengaluru hubs)
 - **Admin Moderation:** Approve or hide reviews in **Admin Settings → Review Moderation** without deleting original rating history.
 
 ### 8. Trip Cost, Battery Range & Savings Estimator (`modules/weather_estimator.py`)
-- Integrated into **Routes & Parking → ⚡ Trip Cost & Battery Estimator**, reusing live **OSRM** road distances when calculated.
+- Integrated into **Routes & Parking → ⚡ Trip Cost & Battery Estimator**, automatically pulling live road distances from the selected route (supports **1,000+ km** journeys with dynamic `max_value` scaling and preserves user selections in session state).
 - Compares EV rental cost against a disclosed petrol cab fare estimate, calculates available battery range (`kWh`), round-trip energy requirement, recommended starting charge with `15%` safety reserve, and estimated CO₂ saved.
 
 ### 9. Carbon Footprint Tracker & Privacy-Safe Leaderboard (`modules/green_impact.py`)
@@ -151,7 +155,17 @@ EcoRide/
 │   ├── create_admin.py           # CLI helper to create initial admin account
 │   ├── generate_pdf.py           # Generates docs/EcoRide_App_Working_Guide.pdf
 │   └── generate_code_walkthrough_pdf.py
-├── tests/                        # 36 automated pytest unit tests
+├── tests/                        # 44 automated pytest unit tests
+│   ├── test_inventory.py
+│   ├── test_rentals.py
+│   ├── test_analytics.py
+│   ├── test_storage_reports.py
+│   ├── test_auth_rbac.py
+│   ├── test_rewards_membership.py
+│   ├── test_five_upgrades.py
+│   ├── test_maps_service.py
+│   ├── test_route_stations.py
+│   └── test_google_maps_upgrade.py
 └── docs/
     ├── EcoRide_App_Working_Guide.pdf
     ├── EcoRide_Code_Explanation_Guide.pdf
@@ -184,11 +198,18 @@ streamlit run app.py
 
 The app opens at `http://localhost:8501`.
 
-### Optional Environment Variables
+### Optional Environment Variables / Secrets
+
+Store API keys securely in environment variables or `EcoRide/.streamlit/secrets.toml` *(automatically ignored by `.gitignore`)*:
+
+```toml
+# .streamlit/secrets.toml
+GOOGLE_MAPS_API_KEY = "YOUR_GOOGLE_MAPS_API_KEY"
+```
 
 | Variable | Purpose |
 |---|---|
-| `GOOGLE_MAPS_API_KEY` | Upgrades map routing/parking to Google Maps Platform (`TWO_WHEELER` mode) |
+| `GOOGLE_MAPS_API_KEY` | Enables Google Cloud **Routes API (`TWO_WHEELER`)**, **Places API (New)** (Autocomplete + Nearby Search), and **Geocoding API** with automatic OSRM/OSM fallback on error |
 | `ECORIDE_ADMIN_USERNAME` | Auto-bootstraps initial admin username if no admin exists |
 | `ECORIDE_ADMIN_PASSWORD` | Auto-bootstraps initial admin password if no admin exists |
 
@@ -196,7 +217,7 @@ The app opens at `http://localhost:8501`.
 
 ## Testing
 
-Run the complete automated test suite (**36 tests**, offline-safe with mocked external APIs):
+Run the complete automated test suite (**44 tests**, offline-safe with mocked external APIs):
 
 ```bash
 pytest -v
@@ -209,11 +230,12 @@ Covers:
 - Half-open interval overlap detection (`start1 < end2 and start2 < end1`)
 - Active rental extensions, turnaround buffer, late-return fees & idempotency
 - Bike ratings, completed-only ownership guard, HTML sanitization & moderation
-- Trip cost, battery range & round-trip safety reserve estimator
+- Trip cost, battery range & round-trip safety reserve estimator (incl. `>300 km` & `>1,000 km` routes)
 - Carbon footprint tracking, auditability & privacy-safe leaderboard
 - Live Open-Meteo weather badge, WMO mapping, TTL cache & error fallback
 - Rewards points math, membership upgrades, 25% combined discount cap, idempotency & refunds
-- Geocoding, `TWO_WHEELER` routing, parking classification & API error handling
+- Google Maps `TWO_WHEELER` routing (waypoints + turn-by-turn steps), Places Autocomplete, route-wide EV/fuel discovery & error fallback
+- Full-route perpendicular corridor projection, deduplication, honest diesel classification, origin→destination sorting & OSRM waypoint rerouting
 - CSV/JSON initialization without overwriting, malformed JSON recovery & monthly exports
 
 ---
